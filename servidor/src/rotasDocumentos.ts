@@ -53,7 +53,7 @@ export const rotasDocumentos: Record<string, Manipulador> = {
    * certificado — sem diferenciar maiúsculas e acentos), `categoria`,
    * `situacao` e período (`de` e `ate`, em milissegundos, inclusivos).
    */
-  'GET /api/admin/documentos': (ctx) => {
+  'GET /api/admin/documentos': async (ctx) => {
     exigirAdmin(ctx);
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
     const condicoes: string[] = [];
@@ -90,11 +90,11 @@ export const rotasDocumentos: Record<string, Manipulador> = {
     const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
 
     const total = Number(
-      (banco.prepare(`SELECT COUNT(*) AS n FROM (${UNIAO}) doc ${onde}`).get(...valores) as { n: number }).n,
+      ((await banco.prepare(`SELECT COUNT(*) AS n FROM (${UNIAO}) doc ${onde}`).get(...valores)) as { n: number }).n,
     );
-    const linhas = banco
-      .prepare(`SELECT * FROM (${UNIAO}) doc ${onde} ORDER BY doc.em DESC, doc.uid LIMIT ? OFFSET ?`)
-      .all(...valores, porPagina, deslocamento) as Array<Record<string, unknown>>;
+    const linhas = (await banco
+          .prepare(`SELECT * FROM (${UNIAO}) doc ${onde} ORDER BY doc.em DESC, doc.uid LIMIT ? OFFSET ?`)
+          .all(...valores, porPagina, deslocamento)) as Array<Record<string, unknown>>;
 
     const numero = (v: unknown) => (v === null || v === undefined ? null : Number(v));
     return {

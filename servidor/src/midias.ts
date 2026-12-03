@@ -101,9 +101,9 @@ export function gravarArquivoSeguro(destino: string, dados: Buffer): void {
  * guardado (PDF, certificado, foto de um envio) nunca é sobrescrito: com o
  * mesmo conteúdo, a gravação é dispensada; com outro, é recusada.
  */
-export function gravarMidia(uid: string, dados: Buffer): void {
+export async function gravarMidia(uid: string, dados: Buffer): Promise<void> {
   const caminho = caminhoMidia(uid);
-  if (existsSync(caminho) && documentosEntre([uid]).size) {
+  if (existsSync(caminho) && (await documentosEntre([uid])).size) {
     if (hashDoArquivo(caminho) === hashDe(dados)) return;
     throw new ErroHttp(409, 'Identificador já usado por um documento guardado.', 'documento-guardado');
   }
@@ -114,7 +114,7 @@ export function gravarMidia(uid: string, dados: Buffer): void {
  * Dentre os `uid`s, os que são documento ou foto citada num documento: estes
  * nunca vão para a lixeira nem saem do espelho do backup.
  */
-export function documentosEntre(uids: Iterable<string>): Set<string> {
+export async function documentosEntre(uids: Iterable<string>): Promise<Set<string>> {
   const protegidos = new Set<string>();
   const consulta = banco.prepare(
     `SELECT 1 FROM pdfs_emitidos WHERE uid = ?
@@ -125,15 +125,15 @@ export function documentosEntre(uids: Iterable<string>): Set<string> {
   );
   for (const bruto of uids) {
     const uid = bruto.toLowerCase();
-    if (consulta.get(uid, uid, uid, uid)) protegidos.add(uid);
+    if ((await consulta.get(uid, uid, uid, uid))) protegidos.add(uid);
   }
   return protegidos;
 }
 
-export function moverParaLixeira(uids: Iterable<string>): void {
+export async function moverParaLixeira(uids: Iterable<string>): Promise<void> {
   const lista = [...uids].filter(uidValido);
   if (!lista.length) return;
-  const protegidos = documentosEntre(lista);
+  const protegidos = await documentosEntre(lista);
   mkdirSync(PASTA_LIXEIRA, { recursive: true });
   const agora = new Date();
   for (const uid of lista) {
@@ -153,7 +153,7 @@ export function moverParaLixeira(uids: Iterable<string>): void {
  * `moverParaLixeira`, chamado só depois da transação confirmada: mover arquivo
  * não se desfaz, e um erro no meio deixaria registro sem foto.
  */
-export function removerRegistrosDeMidias(filtro: { usuarioId?: number; painelId?: number }): string[] {
+export async function removerRegistrosDeMidias(filtro: { usuarioId?: number; painelId?: number }): Promise<string[]> {
   const condicoes: string[] = [];
   const valores: number[] = [];
   if (filtro.usuarioId !== undefined) {
@@ -167,26 +167,26 @@ export function removerRegistrosDeMidias(filtro: { usuarioId?: number; painelId?
   if (!condicoes.length) return [];
   const onde = condicoes.join(' AND ');
   const uids = (
-    banco.prepare(`SELECT uid FROM sync_midias WHERE ${onde}`).all(...valores) as Array<{ uid: string }>
+    (await banco.prepare(`SELECT uid FROM sync_midias WHERE ${onde}`).all(...valores)) as Array<{ uid: string }>
   ).map((m) => m.uid);
-  banco.prepare(`DELETE FROM sync_midias WHERE ${onde}`).run(...valores);
+  await banco.prepare(`DELETE FROM sync_midias WHERE ${onde}`).run(...valores);
   return uids;
 }
 
 /** Todos os `uid`s que o banco conhece — o que não estiver aqui é sobra. */
-export function uidsConhecidos(): Set<string> {
+export async function uidsConhecidos(): Promise<Set<string>> {
   return new Set(
     (
-      banco
-        .prepare(
-          `SELECT uid FROM sync_midias
+      (await banco
+                  .prepare(
+                    `SELECT uid FROM sync_midias
            UNION SELECT uid FROM apoio_midias
            UNION SELECT uid FROM pdfs_emitidos
            UNION SELECT uid FROM certificados_anexos
            UNION SELECT uid FROM modelos_certificado
            UNION SELECT uid FROM midias_protegidas WHERE situacao = 'recebida'`,
-        )
-        .all() as Array<{ uid: string }>
+                  )
+                  .all()) as Array<{ uid: string }>
     ).map((m) => m.uid.toLowerCase()),
   );
 }
@@ -195,13 +195,13 @@ export function uidsConhecidos(): Set<string> {
  * Faxina diária: arquivos sem registro vão para a lixeira (sobras de exclusões
  * feitas direto no banco), e o que está na lixeira há mais de 30 dias some.
  */
-export function faxinarMidias(): void {
+export async function faxinarMidias(): Promise<void> {
   if (existsSync(PASTA_MIDIAS)) {
-    const conhecidas = uidsConhecidos();
+    const conhecidas = await uidsConhecidos();
     const orfas = readdirSync(PASTA_MIDIAS).filter(
       (nome) => uidValido(nome) && !conhecidas.has(nome.toLowerCase()),
     );
-    moverParaLixeira(orfas);
+    await moverParaLixeira(orfas);
     for (const nome of readdirSync(PASTA_MIDIAS)) {
       if (nome.endsWith('.parcial')) rmSync(join(PASTA_MIDIAS, nome), { force: true });
     }

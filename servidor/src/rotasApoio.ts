@@ -48,7 +48,7 @@ function assinaturaConfere(mime: string, dados: Buffer): boolean {
 }
 
 export const rotasApoio: Record<string, Manipulador> = {
-  'PUT /api/admin/apoio/:uid': (ctx) => {
+  'PUT /api/admin/apoio/:uid': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador de imagem inválido.');
@@ -74,25 +74,25 @@ export const rotasApoio: Record<string, Manipulador> = {
     // O `uid` é a identidade da imagem e vai parar no checklist: não se troca
     // o conteúdo de um já usado, nem se toma o de uma foto de checagem.
     const usado =
-      banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM sync_midias WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid);
+      (await banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM sync_midias WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid));
     if (usado) throw new ErroHttp(409, 'Identificador de imagem já usado.');
 
-    gravarMidia(uid, dados);
-    banco
-      .prepare('INSERT INTO apoio_midias (uid, mime, tamanho, criadoEm, criadoPor) VALUES (?, ?, ?, ?, ?)')
-      .run(uid, mime, dados.length, Date.now(), eu.id);
+    await gravarMidia(uid, dados);
+    await banco
+              .prepare('INSERT INTO apoio_midias (uid, mime, tamanho, criadoEm, criadoPor) VALUES (?, ?, ?, ?, ?)')
+              .run(uid, mime, dados.length, Date.now(), eu.id);
     return { src: `/api/apoio/${uid}` };
   },
 
-  'GET /api/apoio/:uid': (ctx) => {
+  'GET /api/apoio/:uid': async (ctx) => {
     exigirSessao(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador de imagem inválido.');
-    const linha = banco.prepare('SELECT mime FROM apoio_midias WHERE uid = ?').get(uid) as
+    const linha = (await banco.prepare('SELECT mime FROM apoio_midias WHERE uid = ?').get(uid)) as
       | { mime: string }
       | undefined;
     const caminho = caminhoMidia(uid);
