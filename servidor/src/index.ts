@@ -3,13 +3,12 @@ import './ambiente';
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createServerHttps } from 'node:https';
-import { limparSessoesVencidas, migrarFluxoParaChecklists, semearPaineis } from './banco';
+import { banco, limparSessoesVencidas, migrarFluxoParaChecklists, semearPaineis } from './banco';
 import { garantirFormularioPorPainel, semearFormularios } from './formularios';
 import { semearTipos } from './tiposChecklist';
 import { garantirAdminInicial } from './admin';
 import { sessaoDoToken, tokenDoCabecalho } from './auth';
 import { limparAvisosAntigos, processarFila } from './avisos';
-import { backupDoDia, concluirBackupPendente, verificacaoDoDia } from './backup';
 import {
   CONFIAR_PROXY,
   HTTPS_ATIVO,
@@ -230,7 +229,7 @@ async function atender(req: IncomingMessage, res: ServerResponse): Promise<void>
     }
 
     const token = tokenDoCabecalho(req.headers.authorization);
-    const sessao = sessaoDoToken(token);
+    const sessao = await sessaoDoToken(token);
     const limite = LIMITES[rota.chave] ?? LIMITE_JSON;
     const recebeArquivo = ROTAS_ARQUIVO.has(rota.chave);
     const temCorpo = metodo !== 'GET' && metodo !== 'DELETE';
@@ -275,42 +274,53 @@ const servidor = HTTPS_ATIVO
     )
   : createServer((req, res) => void atender(req, res));
 
-semearPaineis();
-semearFormularios();
-garantirFormularioPorPainel();
-migrarFluxoParaChecklists();
-semearTipos();
-garantirAdminInicial();
-limparSessoesVencidas();
-protegerCertificacoesAprovadas();
-numerarPdfsAntigos();
-atualizarBuscaDosPdfs();
+// Esquema e sementes: idempotentes, rodam a cada subida deste servidor local.
+await semearPaineis();
+await semearFormularios();
+await garantirFormularioPorPainel();
+await migrarFluxoParaChecklists();
+await semearTipos();
+await garantirAdminInicial();
+await limparSessoesVencidas();
+await protegerCertificacoesAprovadas();
+await numerarPdfsAntigos();
+await atualizarBuscaDosPdfs();
+
+/** Uma tarefa periódica nunca derruba o processo: o erro vai para o log. */
+const segura = (tarefa: () => Promise<unknown>) => () =>
+  void tarefa().catch((erro) => console.error('Falha em tarefa periódica', erro));
 
 // Tarefas periódicas. `unref` deixa o processo encerrar sem esperar por elas.
-setInterval(() => void processarFila(), 30_000).unref();
-setInterval(() => {
-  limparSessoesVencidas();
-  limparTentativasVencidas();
-  limparAvisosAntigos();
-  faxinarMidias();
-  backupDoDia();
-  void verificacaoDoDia();
-}, 60 * 60 * 1000).unref();
-// O backup do dia e a faxina rodam logo depois da subida, sem atrasá-la.
-setTimeout(() => {
-  backupDoDia();
-  faxinarMidias();
-  void processarFila();
-}, 5_000).unref();
-// A verificação de integridade lê todos os documentos do disco: começa um
-// pouco depois, para não pesar na subida.
-setTimeout(() => void verificacaoDoDia(), 10 * 60 * 1000).unref();
+setInterval(segura(processarFila), 30_000).unref();
+setInterval(
+  segura(async () => {
+    await limparSessoesVencidas();
+    limparTentativasVencidas();
+    await limparAvisosAntigos();
+    await faxinarMidias();
+  }),
+  60 * 60 * 1000,
+).unref();
+// A faxina roda logo depois da subida, sem atrasá-la.
+setTimeout(
+  segura(async () => {
+    await faxinarMidias();
+    await processarFila();
+  }),
+  5_000,
+).unref();
 
-// Encerramento pedido (serviço parado, Ctrl+C): o backup que esperava roda antes de sair.
-for (const sinal of ['SIGTERM', 'SIGINT'] as const) {
-  process.once(sinal, () => {
-    concluirBackupPendente();
-    process.exit(0);
+// Só nos testes: o processo-pai (a bateria) manda SQL pelo canal IPC do filho,
+// para conferir o que o banco recusa. Não há rota HTTP para isso.
+if (process.env.TESTE_IPC === '1' && process.send) {
+  process.on('message', (m: { id: number; sql: string; params?: unknown[] }) => {
+    void banco
+      .prepare(m.sql)
+      .all(...(m.params ?? []))
+      .then(
+        (linhas) => process.send!({ id: m.id, linhas }),
+        (erro: Error) => process.send!({ id: m.id, erro: erro.message }),
+      );
   });
 }
 

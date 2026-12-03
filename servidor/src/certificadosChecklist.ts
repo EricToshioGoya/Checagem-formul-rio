@@ -1,7 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
-import { agendarBackupContinuo } from './backup';
 import { carimbarCertificado, type DadosCarimbo } from './carimboCertificado';
 import { banco } from './banco';
 import { caminhoDocumento, conferirHashRecebido } from './documentos';
@@ -27,32 +26,32 @@ const ALFABETO = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const PADRAO_CODIGO = /^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/;
 
 /** Código novo, conferido contra todos os certificados já registrados. */
-export function novoCodigoCertificado(): string {
+export async function novoCodigoCertificado(): Promise<string> {
   const existe = banco.prepare('SELECT 1 FROM certificados WHERE numero = ?');
   for (let tentativa = 0; tentativa < 50; tentativa += 1) {
     let bruto = '';
     for (let i = 0; i < 8; i += 1) bruto += ALFABETO[randomInt(ALFABETO.length)];
     const codigo = `${bruto.slice(0, 4)}-${bruto.slice(4)}`;
-    if (!existe.get(codigo)) return codigo;
+    if (!(await existe.get(codigo))) return codigo;
   }
   // 31^8 combinações: chegar aqui indica defeito, e não azar.
   throw new ErroHttp(500, 'Não foi possível gerar um código único para o certificado.');
 }
 
 /** Modelo registrado; o arquivo é conferido (e reparado do backup) na leitura. */
-function lerModelo(uid: string): Buffer {
-  const modelo = banco.prepare('SELECT sha256, tamanho FROM modelos_certificado WHERE uid = ?').get(uid) as
+async function lerModelo(uid: string): Promise<Buffer> {
+  const modelo = (await banco.prepare('SELECT sha256, tamanho FROM modelos_certificado WHERE uid = ?').get(uid)) as
     | { sha256: string; tamanho: number }
     | undefined;
   if (!modelo) {
     throw new ErroHttp(409, 'O checklist não tem o modelo do certificado. Envie o modelo ao editar o checklist.', 'sem-modelo-certificado');
   }
-  return readFileSync(caminhoDocumento(uid, modelo.sha256, Number(modelo.tamanho)));
+  return readFileSync(await caminhoDocumento(uid, modelo.sha256, Number(modelo.tamanho)));
 }
 
 /** Gera o certificado a partir do modelo registrado do checklist. */
 export async function gerarCertificadoDoModelo(modeloUid: string, d: DadosCarimbo): Promise<Buffer> {
-  const modelo = lerModelo(modeloUid);
+  const modelo = await lerModelo(modeloUid);
   try {
     return await carimbarCertificado(modelo, d);
   } catch {
@@ -83,7 +82,7 @@ export const rotasCertificadosChecklist: Record<string, Manipulador> = {
     if (dados.length > TAMANHO_MAXIMO_MODELO) throw new ErroHttp(413, 'PDF grande demais (máximo 25 MB).');
     const sha256 = conferirHashRecebido(ctx.consulta.get('sha256'), dados);
 
-    const existente = banco.prepare('SELECT * FROM modelos_certificado WHERE uid = ?').get(uid) as
+    const existente = (await banco.prepare('SELECT * FROM modelos_certificado WHERE uid = ?').get(uid)) as
       | { uid: string; nomeArquivo: string; tamanho: number; sha256: string; paginas: number }
       | undefined;
     if (existente) {
@@ -92,11 +91,11 @@ export const rotasCertificadosChecklist: Record<string, Manipulador> = {
       throw new ErroHttp(409, 'Identificador de modelo já usado.');
     }
     const usado =
-      banco.prepare('SELECT 1 FROM sync_midias WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM midias_protegidas WHERE uid = ?').get(uid);
+      (await banco.prepare('SELECT 1 FROM sync_midias WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM midias_protegidas WHERE uid = ?').get(uid));
     if (usado) throw new ErroHttp(409, 'Identificador de modelo já usado.');
 
     // O certificado sai deste arquivo na aprovação: um PDF que não abre (ou
@@ -112,39 +111,38 @@ export const rotasCertificadosChecklist: Record<string, Manipulador> = {
     const nomeArquivo =
       (ctx.consulta.get('nomeArquivo') ?? '').replace(/[\u0000-\u001f\u007f/\\]/g, '-').trim().slice(0, 200) ||
       'modelo-certificado.pdf';
-    gravarMidia(uid, dados);
-    banco
-      .prepare(
-        `INSERT INTO modelos_certificado (uid, nomeArquivo, tamanho, sha256, paginas, enviadoEm, enviadoPor, enviadoPorNome)
+    await gravarMidia(uid, dados);
+    await banco
+              .prepare(
+                `INSERT INTO modelos_certificado (uid, nomeArquivo, tamanho, sha256, paginas, enviadoEm, enviadoPor, enviadoPorNome)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(uid, nomeArquivo, dados.length, sha256, paginas, Date.now(), eu.id, eu.nome);
-    agendarBackupContinuo();
+              )
+              .run(uid, nomeArquivo, dados.length, sha256, paginas, Date.now(), eu.id, eu.nome);
     return { modelo: { uid, nomeArquivo, tamanho: dados.length, sha256, paginas } };
   },
 
-  'GET /api/admin/modelos-certificado/:uid': (ctx) => {
+  'GET /api/admin/modelos-certificado/:uid': async (ctx) => {
     exigirAdmin(ctx);
     const uid = uidDaUrl(ctx.params.uid);
-    const modelo = banco.prepare('SELECT sha256, tamanho FROM modelos_certificado WHERE uid = ?').get(uid) as
+    const modelo = (await banco.prepare('SELECT sha256, tamanho FROM modelos_certificado WHERE uid = ?').get(uid)) as
       | { sha256: string; tamanho: number }
       | undefined;
     if (!modelo) throw new ErroHttp(404, 'Modelo não encontrado.');
-    return new RespostaArquivo(caminhoDocumento(uid, modelo.sha256, Number(modelo.tamanho)), 'application/pdf');
+    return new RespostaArquivo((await caminhoDocumento(uid, modelo.sha256, Number(modelo.tamanho))), 'application/pdf');
   },
 
   /** O montador baixa o certificado emitido para o checklist que enviou. */
-  'GET /api/verificacoes/:uid/certificado': (ctx) => {
+  'GET /api/verificacoes/:uid/certificado': async (ctx) => {
     const eu = exigirSessao(ctx);
     const uid = uidDaUrl(ctx.params.uid);
-    const l = banco
-      .prepare("SELECT usuarioId, certificadoUid FROM verificacoes WHERE uid = ? AND categoria = 'certificado'")
-      .get(uid) as { usuarioId: number | null; certificadoUid: string | null } | undefined;
+    const l = (await banco
+          .prepare("SELECT usuarioId, certificadoUid FROM verificacoes WHERE uid = ? AND categoria = 'certificado'")
+          .get(uid)) as { usuarioId: number | null; certificadoUid: string | null } | undefined;
     if (!l || l.usuarioId !== eu.id || !l.certificadoUid) throw new ErroHttp(404, 'Certificado não encontrado.');
-    const anexo = banco
-      .prepare('SELECT sha256, tamanho FROM certificados_anexos WHERE uid = ?')
-      .get(l.certificadoUid) as { sha256: string; tamanho: number } | undefined;
+    const anexo = (await banco
+          .prepare('SELECT sha256, tamanho FROM certificados_anexos WHERE uid = ?')
+          .get(l.certificadoUid)) as { sha256: string; tamanho: number } | undefined;
     if (!anexo) throw new ErroHttp(404, 'Certificado não encontrado.');
-    return new RespostaArquivo(caminhoDocumento(l.certificadoUid, anexo.sha256, Number(anexo.tamanho)), 'application/pdf');
+    return new RespostaArquivo((await caminhoDocumento(l.certificadoUid, anexo.sha256, Number(anexo.tamanho))), 'application/pdf');
   },
 };

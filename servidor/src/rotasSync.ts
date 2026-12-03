@@ -29,13 +29,13 @@ type Manipulador = (ctx: Contexto) => unknown;
 /** Teto de projetos por conta: cada um é um documento inteiro guardado aqui. */
 const MAXIMO_PROJETOS_POR_CONTA = 500;
 
-function uidsDoUsuario(usuarioId: number, projetoUid?: string): Set<string> {
+async function uidsDoUsuario(usuarioId: number, projetoUid?: string): Promise<Set<string>> {
   const linhas = (
     projetoUid === undefined
-      ? banco.prepare('SELECT uid FROM sync_midias WHERE usuarioId = ?').all(usuarioId)
-      : banco
-          .prepare('SELECT uid FROM sync_midias WHERE usuarioId = ? AND projetoUid = ?')
-          .all(usuarioId, projetoUid)
+      ? (await banco.prepare('SELECT uid FROM sync_midias WHERE usuarioId = ?').all(usuarioId))
+      : (await banco
+                    .prepare('SELECT uid FROM sync_midias WHERE usuarioId = ? AND projetoUid = ?')
+                    .all(usuarioId, projetoUid))
   ) as Array<{ uid: string }>;
   return new Set(linhas.map((l) => l.uid.toLowerCase()));
 }
@@ -55,11 +55,11 @@ function lerUidProjeto(ctx: Contexto): { uid: string; painelDaUrl?: number } {
 
 export const rotasSync: Record<string, Manipulador> = {
   /** O que a conta tem no servidor: o aparelho compara com o que tem e decide. */
-  'GET /api/sync/projetos': (ctx) => {
+  'GET /api/sync/projetos': async (ctx) => {
     const eu = exigirSessao(ctx);
-    const linhas = banco
-      .prepare('SELECT projetoUid, painelId, versao, enviadoEm FROM sync_projetos WHERE usuarioId = ?')
-      .all(eu.id) as Array<{ projetoUid: string; painelId: number; versao: number; enviadoEm: number }>;
+    const linhas = (await banco
+          .prepare('SELECT projetoUid, painelId, versao, enviadoEm FROM sync_projetos WHERE usuarioId = ?')
+          .all(eu.id)) as Array<{ projetoUid: string; painelId: number; versao: number; enviadoEm: number }>;
     return {
       projetos: linhas.map((l) => ({
         uid: l.projetoUid,
@@ -70,18 +70,18 @@ export const rotasSync: Record<string, Manipulador> = {
     };
   },
 
-  'GET /api/sync/projetos/:uid': (ctx) => {
+  'GET /api/sync/projetos/:uid': async (ctx) => {
     const eu = exigirSessao(ctx);
     const { uid } = lerUidProjeto(ctx);
-    const linha = banco
-      .prepare(
-        'SELECT painelId, versao, documento, enviadoEm FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?',
-      )
-      .get(eu.id, uid) as
+    const linha = (await banco
+          .prepare(
+            'SELECT painelId, versao, documento, enviadoEm FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?',
+          )
+          .get(eu.id, uid)) as
       | { painelId: number; versao: number; documento: string; enviadoEm: number }
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Projeto não sincronizado.');
-    exigirAcessoAoPainel(eu, Number(linha.painelId));
+    await exigirAcessoAoPainel(eu, Number(linha.painelId));
     return {
       painelId: Number(linha.painelId),
       versao: Number(linha.versao),
@@ -95,7 +95,7 @@ export const rotasSync: Record<string, Manipulador> = {
    * as que ele cita e o servidor ainda não tem voltam em `faltando`, para o
    * aparelho mandar em seguida.
    */
-  'PUT /api/sync/projetos/:uid': (ctx) => {
+  'PUT /api/sync/projetos/:uid': async (ctx) => {
     const eu = exigirSessao(ctx);
     const { uid, painelDaUrl } = lerUidProjeto(ctx);
     const r = envioProjetoSchema.safeParse(ctx.corpo);
@@ -107,9 +107,9 @@ export const rotasSync: Record<string, Manipulador> = {
     const tags = documento.tags.map((t) => t.uid.toLowerCase());
     if (new Set(tags).size !== tags.length) throw new ErroHttp(400, 'TAG repetida no projeto.');
 
-    const atual = banco
-      .prepare('SELECT painelId, versao FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?')
-      .get(eu.id, uid) as { painelId: number; versao: number } | undefined;
+    const atual = (await banco
+          .prepare('SELECT painelId, versao FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?')
+          .get(eu.id, uid)) as { painelId: number; versao: number } | undefined;
     const painelId = r.data.painelId ?? painelDaUrl ?? (atual ? Number(atual.painelId) : undefined);
     if (painelId === undefined) throw new ErroHttp(400, 'Painel do projeto não informado.');
     // O projeto nasce num painel e fica nele: trocar o painel pela URL levaria
@@ -117,11 +117,11 @@ export const rotasSync: Record<string, Manipulador> = {
     if (atual && Number(atual.painelId) !== painelId) {
       throw new ErroHttp(400, 'O projeto pertence a outro painel.');
     }
-    exigirAcessoAoPainel(eu, painelId);
+    await exigirAcessoAoPainel(eu, painelId);
     if (!atual) {
-      const { n } = banco
-        .prepare('SELECT COUNT(*) AS n FROM sync_projetos WHERE usuarioId = ?')
-        .get(eu.id) as { n: number };
+      const { n } = (await banco
+              .prepare('SELECT COUNT(*) AS n FROM sync_projetos WHERE usuarioId = ?')
+              .get(eu.id)) as { n: number };
       if (Number(n) >= MAXIMO_PROJETOS_POR_CONTA) {
         throw new ErroHttp(409, 'Limite de projetos desta conta atingido.');
       }
@@ -134,15 +134,15 @@ export const rotasSync: Record<string, Manipulador> = {
       );
     }
 
-    const { total, respondidas } = andamentoDoDocumento(painelId, documento);
+    const { total, respondidas } = await andamentoDoDocumento(painelId, documento);
     const agora = Date.now();
     const versao = versaoBase + 1;
     const citadasSet = new Set(citadas);
 
-    const sobrando = emTransacao(() => {
-      banco
-        .prepare(
-          `INSERT INTO sync_projetos
+    const sobrando = await emTransacao(async () => {
+          await banco
+                    .prepare(
+                      `INSERT INTO sync_projetos
              (usuarioId, painelId, projetoUid, versao, documento, enviadoEm, alteradoEm,
               total, respondidas, empresa, qtdTags, nomeProjeto)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -152,29 +152,29 @@ export const rotasSync: Record<string, Manipulador> = {
              total = excluded.total, respondidas = excluded.respondidas,
              empresa = excluded.empresa, qtdTags = excluded.qtdTags,
              nomeProjeto = excluded.nomeProjeto`,
-        )
-        .run(
-          eu.id,
-          painelId,
-          uid,
-          versao,
-          JSON.stringify(documento),
-          agora,
-          Math.min(documento.projeto.atualizadoEm, agora),
-          total,
-          respondidas,
-          documento.projeto.empresa || null,
-          documento.tags.length,
-          documento.projeto.nomeProjeto || null,
-        );
-      const fora = [...uidsDoUsuario(eu.id, uid)].filter((m) => !citadasSet.has(m));
-      const apagar = banco.prepare('DELETE FROM sync_midias WHERE uid = ?');
-      for (const m of fora) apagar.run(m);
-      return fora;
-    });
-    moverParaLixeira(sobrando);
+                    )
+                    .run(
+                      eu.id,
+                      painelId,
+                      uid,
+                      versao,
+                      JSON.stringify(documento),
+                      agora,
+                      Math.min(documento.projeto.atualizadoEm, agora),
+                      total,
+                      respondidas,
+                      documento.projeto.empresa || null,
+                      documento.tags.length,
+                      documento.projeto.nomeProjeto || null,
+                    );
+          const fora = [...(await uidsDoUsuario(eu.id, uid))].filter((m) => !citadasSet.has(m));
+          const apagar = banco.prepare('DELETE FROM sync_midias WHERE uid = ?');
+          for (const m of fora) await apagar.run(m);
+          return fora;
+        });
+    await moverParaLixeira(sobrando);
 
-    const recebidas = uidsDoUsuario(eu.id);
+    const recebidas = await uidsDoUsuario(eu.id);
     return { versao, faltando: citadas.filter((m) => !recebidas.has(m)) };
   },
 
@@ -183,21 +183,21 @@ export const rotasSync: Record<string, Manipulador> = {
    * sincronização o traria de volta. Não exige o acesso valendo — é o próprio
    * trabalho dele. As fotos passam 30 dias na lixeira.
    */
-  'DELETE /api/sync/projetos/:uid': (ctx) => {
+  'DELETE /api/sync/projetos/:uid': async (ctx) => {
     const eu = exigirSessao(ctx);
     const { uid } = lerUidProjeto(ctx);
-    const fotos = emTransacao(() => {
-      const uids = [...uidsDoUsuario(eu.id, uid)];
-      banco.prepare('DELETE FROM sync_midias WHERE usuarioId = ? AND projetoUid = ?').run(eu.id, uid);
-      banco.prepare('DELETE FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?').run(eu.id, uid);
-      return uids;
-    });
-    moverParaLixeira(fotos);
+    const fotos = await emTransacao(async () => {
+          const uids = [...(await uidsDoUsuario(eu.id, uid))];
+          await banco.prepare('DELETE FROM sync_midias WHERE usuarioId = ? AND projetoUid = ?').run(eu.id, uid);
+          await banco.prepare('DELETE FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?').run(eu.id, uid);
+          return uids;
+        });
+    await moverParaLixeira(fotos);
     return { ok: true };
   },
 
   /** Recebe o arquivo de uma foto ou anexo citado num projeto já sincronizado. */
-  'PUT /api/sync/midias/:uid': (ctx) => {
+  'PUT /api/sync/midias/:uid': async (ctx) => {
     const eu = exigirSessao(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador de mídia inválido.');
@@ -212,22 +212,22 @@ export const rotasSync: Record<string, Manipulador> = {
     const indicado = ctx.consulta.get('projeto')?.toLowerCase();
     const projetos = (
       indicado && uidValido(indicado)
-        ? banco
-            .prepare(
-              'SELECT projetoUid, painelId, documento FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?',
-            )
-            .all(eu.id, indicado)
-        : banco
-            .prepare('SELECT projetoUid, painelId, documento FROM sync_projetos WHERE usuarioId = ?')
-            .all(eu.id)
+        ? (await banco
+                        .prepare(
+                          'SELECT projetoUid, painelId, documento FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?',
+                        )
+                        .all(eu.id, indicado))
+        : (await banco
+                        .prepare('SELECT projetoUid, painelId, documento FROM sync_projetos WHERE usuarioId = ?')
+                        .all(eu.id))
     ) as Array<{ projetoUid: string; painelId: number; documento: string }>;
     let dono: { projetoUid: string; painelId: number; mime: string } | null = null;
     // A foto também pode ser de uma solicitação de certificação (o `projeto`
     // indicado é o `uid` dela), ainda editável.
     if (indicado && uidValido(indicado)) {
-      const cert = banco
-        .prepare('SELECT painelId, midias, estado FROM certificacoes WHERE usuarioId = ? AND uid = ?')
-        .get(eu.id, indicado) as { painelId: number; midias: string; estado: string } | undefined;
+      const cert = (await banco
+              .prepare('SELECT painelId, midias, estado FROM certificacoes WHERE usuarioId = ? AND uid = ?')
+              .get(eu.id, indicado)) as { painelId: number; midias: string; estado: string } | undefined;
       if (cert) {
         const citada = (JSON.parse(cert.midias) as Array<{ uid: string; mime: string }>).find(
           (m) => m.uid.toLowerCase() === uid,
@@ -247,49 +247,49 @@ export const rotasSync: Record<string, Manipulador> = {
     if (dono === null) {
       throw new ErroHttp(404, 'Esta mídia não consta de nenhum projeto sincronizado.', 'midia-desconhecida');
     }
-    exigirAcessoAoPainel(eu, dono.painelId);
+    await exigirAcessoAoPainel(eu, dono.painelId);
 
     const tipo = (ctx.tipoConteudo ?? '').split(';')[0].trim().toLowerCase();
     if (tipo !== dono.mime) throw new ErroHttp(400, 'O tipo do arquivo não é o registrado no projeto.');
     // Foto e PDF têm o limite de sempre; só o vídeo usa o maior.
     if (dados.length > tamanhoMaximoDe(dono.mime)) throw new ErroHttp(413, 'Arquivo grande demais.');
-    const registrada = banco.prepare('SELECT usuarioId FROM sync_midias WHERE uid = ?').get(uid) as
+    const registrada = (await banco.prepare('SELECT usuarioId FROM sync_midias WHERE uid = ?').get(uid)) as
       | { usuarioId: number }
       | undefined;
     if (registrada && registrada.usuarioId !== eu.id) throw new ErroHttp(409, 'Identificador de mídia já usado.');
     // Mesma pasta das imagens de apoio e dos PDFs emitidos: o `uid` de um deles
     // sobrescreveria o arquivo.
     if (
-      banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid)
+      (await banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid))
     ) {
       throw new ErroHttp(409, 'Identificador de mídia já usado.');
     }
 
-    gravarMidia(uid, dados);
-    banco
-      .prepare(
-        `INSERT INTO sync_midias (uid, usuarioId, painelId, projetoUid, mime, tamanho, recebidoEm)
+    await gravarMidia(uid, dados);
+    await banco
+            .prepare(
+              `INSERT INTO sync_midias (uid, usuarioId, painelId, projetoUid, mime, tamanho, recebidoEm)
          VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (uid) DO UPDATE SET painelId = excluded.painelId,
            projetoUid = excluded.projetoUid, tamanho = excluded.tamanho,
            recebidoEm = excluded.recebidoEm`,
-      )
-      .run(uid, eu.id, dono.painelId, dono.projetoUid, dono.mime, dados.length, Date.now());
+            )
+            .run(uid, eu.id, dono.painelId, dono.projetoUid, dono.mime, dados.length, Date.now());
     return { ok: true };
   },
 
-  'GET /api/sync/midias/:uid': (ctx) => {
+  'GET /api/sync/midias/:uid': async (ctx) => {
     const eu = exigirSessao(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador de mídia inválido.');
-    const linha = banco
-      .prepare('SELECT painelId, mime FROM sync_midias WHERE uid = ? AND usuarioId = ?')
-      .get(uid, eu.id) as { painelId: number; mime: string } | undefined;
+    const linha = (await banco
+          .prepare('SELECT painelId, mime FROM sync_midias WHERE uid = ? AND usuarioId = ?')
+          .get(uid, eu.id)) as { painelId: number; mime: string } | undefined;
     if (!linha) throw new ErroHttp(404, 'Mídia não encontrada.');
-    exigirAcessoAoPainel(eu, Number(linha.painelId));
+    await exigirAcessoAoPainel(eu, Number(linha.painelId));
     const caminho = caminhoMidia(uid);
     if (!existsSync(caminho)) throw new ErroHttp(404, 'Mídia não encontrada.');
     return new RespostaArquivo(caminho, linha.mime);

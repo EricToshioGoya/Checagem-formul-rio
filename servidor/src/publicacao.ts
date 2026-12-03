@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import { plural } from '../../compartilhado/plural';
 import { banco } from './banco';
 import { ADMIN_INICIAL } from './admin';
-import { configuracaoBackup, listarBackups } from './backup';
 import { situacaoAvisos } from './avisos';
 import { CONFIAR_PROXY, HTTPS_ATIVO, NO_CODESPACES, PASTA_APP } from './configuracao';
 
@@ -21,8 +20,8 @@ export interface ItemPublicacao {
 /** Domínios e nomes que só aparecem em conta de teste. */
 const PARECE_TESTE = /(@[^@]*\.(local|test|example|invalid)$)|(@(example|exemplo|x)\.com$)|(^teste|\.teste@|teste\.)/i;
 
-function contasDeTeste(): string[] {
-  return (banco.prepare('SELECT email FROM usuarios ORDER BY email').all() as Array<{ email: string }>)
+async function contasDeTeste(): Promise<string[]> {
+  return ((await banco.prepare('SELECT email FROM usuarios ORDER BY email').all()) as Array<{ email: string }>)
     .map((u) => u.email)
     .filter((email) => PARECE_TESTE.test(email));
 }
@@ -35,10 +34,10 @@ function maisRecente(caminho: string): number {
   return readdirSync(caminho).reduce((maior, nome) => Math.max(maior, maisRecente(join(caminho, nome))), 0);
 }
 
-export function verificarPublicacao(): ItemPublicacao[] {
+export async function verificarPublicacao(): Promise<ItemPublicacao[]> {
   const itens: ItemPublicacao[] = [];
 
-  const teste = contasDeTeste();
+  const teste = await contasDeTeste();
   itens.push({
     item: 'Contas de teste removidas',
     ok: teste.length === 0,
@@ -47,9 +46,9 @@ export function verificarPublicacao(): ItemPublicacao[] {
       : 'Nenhuma conta com e-mail de teste.',
   });
 
-  const admin = banco
-    .prepare("SELECT ativo FROM usuarios WHERE email = ? AND papel = 'admin'")
-    .get(ADMIN_INICIAL) as { ativo: number } | undefined;
+  const admin = (await banco
+      .prepare("SELECT ativo FROM usuarios WHERE email = ? AND papel = 'admin'")
+      .get(ADMIN_INICIAL)) as { ativo: number } | undefined;
   itens.push({
     item: 'Administrador principal com conta',
     ok: Boolean(admin?.ativo),
@@ -85,7 +84,7 @@ export function verificarPublicacao(): ItemPublicacao[] {
         : 'Sem HTTPS. Coloque um proxy com HTTPS na frente (ex.: Caddy) e defina CONFIAR_PROXY=1, ou use HTTPS_CERTIFICADO e HTTPS_CHAVE.',
   });
 
-  const avisos = situacaoAvisos();
+  const avisos = await situacaoAvisos();
   itens.push({
     item: 'Avisos de pedidos',
     ok: avisos.email.configurado || avisos.webhook.configurado,
@@ -102,19 +101,6 @@ export function verificarPublicacao(): ItemPublicacao[] {
     detalhe: avisos.linkApp
       ? `Os avisos levam a ${avisos.linkApp}.`
       : 'Sem APP_URL, os avisos chegam sem o link para a tela certa.',
-  });
-
-  const backup = configuracaoBackup();
-  const ultimo = listarBackups()[0];
-  const recente = ultimo && Date.now() - ultimo.criadoEm < 26 * 3_600_000;
-  itens.push({
-    item: 'Backup diário',
-    ok: !backup.desligado && Boolean(recente),
-    detalhe: backup.desligado
-      ? 'Desligado (BACKUP_DESLIGADO=1).'
-      : recente
-        ? `Último: ${ultimo.arquivo}, guardados por ${backup.dias} dias em ${backup.pasta}. Copie essa pasta para fora do servidor.`
-        : 'Nenhum backup nas últimas 26 horas.',
   });
 
   return itens;

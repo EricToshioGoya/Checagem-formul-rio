@@ -1,6 +1,4 @@
 import assert from 'node:assert/strict';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { after, before, describe, it } from 'node:test';
 import { codigoPdfValido, gerarCodigoPdf } from '../../compartilhado/codigoPdf';
 import { entrarComoAdmin, novoMontador, novoUid, pdfFalso, sha256, subirServidor, type Ambiente, type Cliente } from './apoio';
@@ -11,7 +9,6 @@ import { entrarComoAdmin, novoMontador, novoUid, pdfFalso, sha256, subirServidor
  * sem ele e numera, na subida, os PDFs arquivados antes de o número existir.
  */
 
-const REGISTRO = join('dados', 'acesso.db');
 
 async function enviar(
   montador: Cliente,
@@ -142,97 +139,9 @@ describe('número de identificação dos PDFs arquivados', () => {
   });
 
   it('o banco não deixa trocar nem repetir o número', async () => {
-    const db = new DatabaseSync(join(amb.dados, 'acesso.db'));
-    try {
-      const [a, b] = db.prepare('SELECT uid, codigo FROM pdfs_emitidos LIMIT 2').all() as Array<{ uid: string; codigo: string }>;
-      assert.throws(() => db.prepare('UPDATE pdfs_emitidos SET codigo = ? WHERE uid = ?').run(gerarCodigoPdf(), a.uid), /não pode ser alterado/);
-      assert.throws(() => db.prepare('UPDATE pdfs_emitidos SET codigo = NULL WHERE uid = ?').run(a.uid), /não pode ser alterado/);
-      assert.throws(() => db.prepare('UPDATE pdfs_emitidos SET codigo = ? WHERE uid = ?').run(a.codigo, b.uid), /não pode ser alterado/);
-    } finally {
-      db.close();
-    }
-  });
-});
-
-describe('numeração retroativa dos PDFs já arquivados', () => {
-  it('dá número aos PDFs antigos na subida, com o ano da emissão, e não mexe nos que já têm', async () => {
-    const amb = await subirServidor();
-    let montador: Cliente;
-    const uids = { antigoA: novoUid(), antigoB: novoUid(), antigoC: novoUid(), novo: novoUid() };
-    const codigoNovo = gerarCodigoPdf();
-    try {
-      const admin = await entrarComoAdmin(amb.url);
-      montador = await novoMontador(amb.url, admin, 'carlos@parceiro.local', 'Carlos Silva');
-      const em = (ano: number, mes: number) => new Date(ano, mes, 15).getTime();
-      assert.equal((await enviar(montador, pdfFalso('A'), { uid: uids.antigoA, emitidoEm: em(2023, 1) })).status, 200);
-      assert.equal((await enviar(montador, pdfFalso('B'), { uid: uids.antigoB, emitidoEm: em(2024, 7) })).status, 200);
-      assert.equal((await enviar(montador, pdfFalso('C'), { uid: uids.antigoC, emitidoEm: em(2024, 8) })).status, 200);
-      assert.equal((await enviar(montador, pdfFalso('N'), { uid: uids.novo, codigo: codigoNovo })).status, 200);
-    } finally {
-      await amb.parar();
-    }
-
-    // Banco no formato antigo: sem a coluna do número (nem o índice e o gatilho que a protegem).
-    const legado = new DatabaseSync(join(amb.pasta, REGISTRO));
-    try {
-      legado.exec('DROP TRIGGER pdfs_emitidos_codigo_definitivo');
-      legado.exec('DROP INDEX idx_pdfs_emitidos_codigo');
-      legado.exec('ALTER TABLE pdfs_emitidos DROP COLUMN codigo');
-      legado.exec(`UPDATE pdfs_emitidos SET busca = 'x'`);
-    } finally {
-      legado.close();
-    }
-
-    const reiniciado = await subirServidor({ BANCO: join(amb.pasta, REGISTRO) });
-    try {
-      assert.match(reiniciado.saida(), /4 PDF\(s\) arquivado\(s\) receberam o número de identificação/);
-      const db = new DatabaseSync(join(amb.pasta, REGISTRO));
-      try {
-        const linhas = db.prepare('SELECT uid, codigo, emitidoEm FROM pdfs_emitidos').all() as Array<{
-          uid: string;
-          codigo: string | null;
-          emitidoEm: number;
-        }>;
-        assert.equal(linhas.length, 4);
-        assert.ok(linhas.every((l) => l.codigo && codigoPdfValido(l.codigo)));
-        assert.equal(new Set(linhas.map((l) => l.codigo)).size, 4);
-        const por = (uid: string) => linhas.find((l) => l.uid === uid)!.codigo!;
-        assert.match(por(uids.antigoA), /^VM-2023-/);
-        assert.match(por(uids.antigoB), /^VM-2024-/);
-        assert.match(por(uids.antigoC), /^VM-2024-/);
-      } finally {
-        db.close();
-      }
-    } finally {
-      await reiniciado.parar();
-    }
-
-    // Segunda subida: nada a numerar, e os números não mudam.
-    const antes = new DatabaseSync(join(amb.pasta, REGISTRO));
-    const fotografia = JSON.stringify(antes.prepare('SELECT uid, codigo FROM pdfs_emitidos ORDER BY uid').all());
-    antes.close();
-    const terceiro = await subirServidor({ BANCO: join(amb.pasta, REGISTRO) });
-    try {
-      assert.doesNotMatch(terceiro.saida(), /receberam o número de identificação/);
-      const admin = await entrarComoAdmin(terceiro.url);
-      const { pdfs } = await admin.ok('GET', '/api/admin/pdfs');
-      assert.equal(pdfs.length, 4);
-      const depois = new DatabaseSync(join(amb.pasta, REGISTRO));
-      try {
-        assert.equal(JSON.stringify(depois.prepare('SELECT uid, codigo FROM pdfs_emitidos ORDER BY uid').all()), fotografia);
-      } finally {
-        depois.close();
-      }
-      // Os números antigos entram na busca.
-      const um = JSON.parse(fotografia)[0] as { uid: string; codigo: string };
-      const achados = await admin.ok('GET', `/api/admin/pdfs?busca=${um.codigo}`);
-      assert.deepEqual(
-        achados.pdfs.map((p: { uid: string }) => p.uid),
-        [um.uid],
-      );
-    } finally {
-      await terceiro.encerrar();
-      await amb.encerrar();
-    }
+    const [a, b] = await amb.sql('SELECT uid, codigo FROM pdfs_emitidos LIMIT 2');
+    await assert.rejects(() => amb.sql('UPDATE pdfs_emitidos SET codigo = ? WHERE uid = ?', gerarCodigoPdf(), a.uid), /não pode ser alterado/);
+    await assert.rejects(() => amb.sql('UPDATE pdfs_emitidos SET codigo = NULL WHERE uid = ?', a.uid), /não pode ser alterado/);
+    await assert.rejects(() => amb.sql('UPDATE pdfs_emitidos SET codigo = ? WHERE uid = ?', a.codigo, b.uid), /não pode ser alterado/);
   });
 });

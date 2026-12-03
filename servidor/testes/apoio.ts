@@ -20,8 +20,8 @@ export interface Ambiente {
   pasta: string;
   /** Pasta do banco, das mídias e do backup local. */
   dados: string;
-  /** Destino externo de backup (`BACKUP_DESTINOS`). */
-  destino: string;
+  /** Roda SQL no banco do servidor (canal IPC); rejeita com a mensagem do Postgres. */
+  sql(consulta: string, ...params: unknown[]): Promise<Array<Record<string, any>>>;
   saida(): string;
   /** Para o servidor (SIGTERM) e mantém as pastas, para conferir o que ficou. */
   parar(): Promise<void>;
@@ -49,17 +49,16 @@ async function esperar(condicao: () => boolean, ms: number, descricao: () => str
 export async function subirServidor(extra: Record<string, string> = {}): Promise<Ambiente> {
   const pasta = mkdtempSync(join(tmpdir(), 'verificacao-teste-'));
   const dados = join(pasta, 'dados');
-  const destino = join(pasta, 'destino-externo');
   const porta = await portaLivre();
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    BANCO: join(dados, 'acesso.db'),
+    DATABASE_URL: `pglite:${join(dados, 'pg')}`,
+    MIDIAS_PASTA: join(dados, 'midias'),
+    TESTE_IPC: '1',
     PORTA: String(porta),
     ADMIN_INICIAL: ADMIN.email,
     RESPONSAVEL_PADRAO: ADMIN.email,
     APP_PASTA: join(pasta, 'sem-aplicativo'),
-    BACKUP_DESTINOS: destino,
-    BACKUP_ATRASO_MS: '30',
     // Nada sai da máquina durante os testes, mesmo com servidor/.env presente.
     SMTP_HOST: '',
     AVISO_WEBHOOK_URL: '',
@@ -69,11 +68,20 @@ export async function subirServidor(extra: Record<string, string> = {}): Promise
   };
   const filho: ChildProcess = spawn(process.execPath, ['--no-warnings', '--import', 'tsx', 'servidor/src/index.ts'], {
     env,
-    stdio: ['ignore', 'pipe', 'pipe'],
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+  });
+  const pendentes = new Map<number, { ok: (l: Array<Record<string, any>>) => void; falha: (e: Error) => void }>();
+  let proximoId = 1;
+  filho.on('message', (m: { id: number; linhas?: Array<Record<string, any>>; erro?: string }) => {
+    const p = pendentes.get(m.id);
+    pendentes.delete(m.id);
+    if (m.erro !== undefined) p?.falha(new Error(m.erro));
+    else p?.ok(m.linhas ?? []);
   });
   let saida = '';
   filho.stdout!.on('data', (d) => (saida += d));
   filho.stderr!.on('data', (d) => (saida += d));
+  if (process.env.TESTE_VER_SAIDA) filho.stderr!.on('data', (d) => process.stderr.write(d));
   await esperar(() => saida.includes('ouvindo em') || filho.exitCode !== null, 30_000, () => saida);
   if (filho.exitCode !== null) throw new Error(`O servidor não subiu:\n${saida}`);
 
@@ -81,7 +89,12 @@ export async function subirServidor(extra: Record<string, string> = {}): Promise
     url: `http://127.0.0.1:${porta}`,
     pasta,
     dados,
-    destino,
+    sql: (consulta, ...params) =>
+      new Promise((ok, falha) => {
+        const id = proximoId++;
+        pendentes.set(id, { ok, falha });
+        filho.send({ id, sql: consulta, params });
+      }),
     saida: () => saida,
     parar: async () => {
       if (filho.exitCode === null && filho.signalCode === null) {

@@ -43,42 +43,42 @@ export function conferirSenhaDaConta(senha: string, guardado: string | undefined
   return guardado !== undefined && confere;
 }
 
-export function abrirSessao(
+export async function abrirSessao(
   usuarioId: number,
   perfil: Perfil = 'montador',
-): { token: string; expiraEm: number } {
+): Promise<{ token: string; expiraEm: number }> {
   const token = randomUUID();
   const agora = Date.now();
   const expiraEm = agora + VALIDADE_MS[perfil];
-  banco
-    .prepare(
-      'INSERT INTO sessoes (token, usuarioId, criadoEm, expiraEm, perfil) VALUES (?, ?, ?, ?, ?)',
-    )
-    .run(token, usuarioId, agora, expiraEm, perfil);
+  await banco
+        .prepare(
+          'INSERT INTO sessoes (token, usuarioId, criadoEm, expiraEm, perfil) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(token, usuarioId, agora, expiraEm, perfil);
   return { token, expiraEm };
 }
 
-export function fecharSessao(token: string): void {
-  banco.prepare('DELETE FROM sessoes WHERE token = ?').run(token);
+export async function fecharSessao(token: string): Promise<void> {
+  await banco.prepare('DELETE FROM sessoes WHERE token = ?').run(token);
 }
 
 /** Derruba as sessões de administrador de uma conta — usado ao tirar o papel. */
-export function fecharSessoesAdmin(usuarioId: number): void {
-  banco.prepare("DELETE FROM sessoes WHERE usuarioId = ? AND perfil = 'admin'").run(usuarioId);
+export async function fecharSessoesAdmin(usuarioId: number): Promise<void> {
+  await banco.prepare("DELETE FROM sessoes WHERE usuarioId = ? AND perfil = 'admin'").run(usuarioId);
 }
 
 /** Dono e perfil da sessão, ou `null` se o token não existe ou venceu. */
-export function sessaoDoToken(
+export async function sessaoDoToken(
   token: string | null,
-): { usuario: Usuario; perfil: Perfil } | null {
+): Promise<{ usuario: Usuario; perfil: Perfil } | null> {
   if (!token) return null;
-  const linha = banco
-    .prepare(
-      `SELECT u.*, s.perfil AS perfilSessao FROM sessoes s
+  const linha = (await banco
+      .prepare(
+        `SELECT u.*, s.perfil AS perfilSessao FROM sessoes s
        JOIN usuarios u ON u.id = s.usuarioId
        WHERE s.token = ? AND s.expiraEm > ? AND u.ativo = 1`,
-    )
-    .get(token, Date.now()) as (Usuario & { perfilSessao: Perfil }) | undefined;
+      )
+      .get(token, Date.now())) as (Usuario & { perfilSessao: Perfil }) | undefined;
   if (!linha) return null;
   const { perfilSessao, ...usuario } = linha;
   return { usuario, perfil: perfilSessao };
