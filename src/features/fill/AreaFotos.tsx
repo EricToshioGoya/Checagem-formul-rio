@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ehMimeDeVideo, TAMANHO_MAXIMO_VIDEO } from '../../../compartilhado/midias';
+import { ehMimeDePdf, ehMimeDeVideo, TAMANHO_MAXIMO_PDF, TAMANHO_MAXIMO_VIDEO } from '../../../compartilhado/midias';
 import { MAX_FOTOS_POR_ETAPA, MidiaRepository } from '../../core/db/repositorios';
 import { mimeDoVideo } from '../../core/media/apoio';
 import { ehImagem, ehPdf, normalizarImagem } from '../../core/media/imagem';
@@ -16,19 +16,24 @@ import {
 } from '../../shared/componentes/Icones';
 import { formatarBytes } from '../../shared/utils/texto';
 
+/**
+ * Área de anexos de uma etapa. Aceita foto, vídeo e PDF em qualquer etapa que
+ * a tenha: a foto é comprimida no aparelho; vídeo e PDF são gravados como vieram.
+ */
 interface Props {
   preenchimentoId: number;
   etapaId: string;
-  /** Em etapas do tipo `anexo_pdf` o arquivo é gravado sem recompressão. */
-  aceitaPdf?: boolean;
-  /** Etapas de foto e vídeo: o vídeo é gravado como veio, sem recompressão. */
-  aceitaVideo?: boolean;
   onAlterou?: () => void;
 }
 
-const LIMITE_VIDEO_MB = Math.round(TAMANHO_MAXIMO_VIDEO / 1024 / 1024);
+const MB = 1024 * 1024;
+const LIMITE_VIDEO_MB = Math.round(TAMANHO_MAXIMO_VIDEO / MB);
+const LIMITE_PDF_MB = Math.round(TAMANHO_MAXIMO_PDF / MB);
 
-export function AreaFotos({ preenchimentoId, etapaId, aceitaPdf, aceitaVideo, onAlterou }: Props) {
+/** Tipos oferecidos ao escolher um arquivo no aparelho. */
+const TIPOS_ACEITOS = 'image/*,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,application/pdf,.pdf';
+
+export function AreaFotos({ preenchimentoId, etapaId, onAlterou }: Props) {
   const midias = useLiveQuery(
     () => MidiaRepository.listarPorEtapa(preenchimentoId, etapaId),
     [preenchimentoId, etapaId],
@@ -67,7 +72,14 @@ export function AreaFotos({ preenchimentoId, etapaId, aceitaPdf, aceitaVideo, on
         setErro(`Máximo de ${MAX_FOTOS_POR_ETAPA} arquivos por etapa.`);
       }
       for (const arquivo of lista) {
-        if (aceitaPdf && ehPdf(arquivo)) {
+        if (ehPdf(arquivo)) {
+          if (arquivo.size > TAMANHO_MAXIMO_PDF) {
+            setErro(
+              `O PDF "${arquivo.name}" tem ${formatarBytes(arquivo.size)} e passa do limite de ` +
+                `${LIMITE_PDF_MB} MB.`,
+            );
+            continue;
+          }
           await MidiaRepository.adicionar({
             preenchimentoId,
             etapaId,
@@ -80,7 +92,7 @@ export function AreaFotos({ preenchimentoId, etapaId, aceitaPdf, aceitaVideo, on
           });
           continue;
         }
-        const mimeVideo = aceitaVideo ? mimeDoVideo(arquivo) : null;
+        const mimeVideo = mimeDoVideo(arquivo);
         if (mimeVideo) {
           if (arquivo.size > TAMANHO_MAXIMO_VIDEO) {
             setErro(
@@ -105,11 +117,9 @@ export function AreaFotos({ preenchimentoId, etapaId, aceitaPdf, aceitaVideo, on
         }
         if (!ehImagem(arquivo)) {
           setErro(
-            aceitaVideo && arquivo.type.startsWith('video/')
+            arquivo.type.startsWith('video/')
               ? 'Formato de vídeo não aceito. Use MP4, WebM ou MOV.'
-              : aceitaVideo
-                ? 'Somente fotos e vídeos são aceitos nesta etapa.'
-                : 'Somente imagens são aceitas nesta etapa.',
+              : 'Somente fotos, vídeos e PDFs são aceitos nesta etapa.',
           );
           continue;
         }
@@ -140,12 +150,10 @@ export function AreaFotos({ preenchimentoId, etapaId, aceitaPdf, aceitaVideo, on
           <IconeCamera className="h-5 w-5" />
           Tirar foto
         </Botao>
-        {aceitaVideo ? (
-          <Botao onClick={() => entradaVideo.current?.click()} disabled={cheio || processando}>
-            <IconeVideo className="h-5 w-5" />
-            Gravar vídeo
-          </Botao>
-        ) : null}
+        <Botao onClick={() => entradaVideo.current?.click()} disabled={cheio || processando}>
+          <IconeVideo className="h-5 w-5" />
+          Gravar vídeo
+        </Botao>
         <Botao onClick={() => entradaArquivo.current?.click()} disabled={cheio || processando}>
           <IconeAnexo className="h-5 w-5" />
           Anexar arquivo
@@ -167,30 +175,22 @@ export function AreaFotos({ preenchimentoId, etapaId, aceitaPdf, aceitaVideo, on
           e.target.value = '';
         }}
       />
-      {aceitaVideo ? (
-        <input
-          ref={entradaVideo}
-          type="file"
-          accept="video/*"
-          capture="environment"
-          className="hidden"
-          onChange={(e) => {
-            void adicionar(e.target.files);
-            e.target.value = '';
-          }}
-        />
-      ) : null}
+      <input
+        ref={entradaVideo}
+        type="file"
+        accept="video/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          void adicionar(e.target.files);
+          e.target.value = '';
+        }}
+      />
       <input
         ref={entradaArquivo}
         type="file"
         multiple
-        accept={[
-          'image/*',
-          aceitaVideo ? 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov' : '',
-          aceitaPdf ? 'application/pdf' : '',
-        ]
-          .filter(Boolean)
-          .join(',')}
+        accept={TIPOS_ACEITOS}
         className="hidden"
         onChange={(e) => {
           void adicionar(e.target.files);
@@ -204,7 +204,7 @@ export function AreaFotos({ preenchimentoId, etapaId, aceitaPdf, aceitaVideo, on
         <ul className="flex flex-wrap gap-2">
           {urls.map(({ id, url, midia }) => (
             <li key={id} className="relative">
-              {midia.mime === 'application/pdf' ? (
+              {ehMimeDePdf(midia.mime) ? (
                 <a
                   href={url}
                   target="_blank"

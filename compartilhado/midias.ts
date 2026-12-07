@@ -18,6 +18,16 @@ export function ehMimeDeVideo(mime: string): boolean {
   return mime.startsWith('video/');
 }
 
+export function ehMimeDePdf(mime: string): boolean {
+  return mime === 'application/pdf';
+}
+
+/**
+ * 25 MB por PDF (e por foto) anexado na etapa. O servidor aplica o mesmo
+ * limite; o aparelho confere antes, para avisar na hora e não só ao sincronizar.
+ */
+export const TAMANHO_MAXIMO_PDF = 25 * 1024 * 1024;
+
 /** Extensão do arquivo exportado (ZIP de fotos, backup) para cada tipo gravado. */
 export function extensaoDoMime(mime: string): string {
   switch (mime) {

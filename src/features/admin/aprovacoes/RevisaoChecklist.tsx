@@ -3,7 +3,7 @@ import { codigoDe } from '../../../../compartilhado/formulario';
 import { ehMimeDeVideo } from '../../../../compartilhado/midias';
 import { api } from '../../../core/api/cliente';
 import { ID_CABECALHO } from '../../../core/aprovacao/decisoes';
-import { etapaRespondida, etapaVisivel } from '../../../core/forms/progresso';
+import { contarMidias, etapaRespondida, etapaVisivel } from '../../../core/forms/progresso';
 import type { DefinicaoFormulario, Etapa, MapaRespostas, Resposta, ValorGrade } from '../../../core/forms/tipos';
 
 export interface MidiaRevisao {
@@ -293,10 +293,7 @@ export function RevisaoChecklist({
                   const resposta = respostas[etapa.id];
                   const lista = porEtapa.get(etapa.id) ?? [];
                   const texto = textoDaResposta(etapa, resposta);
-                  const respondida = etapaRespondida(etapa, resposta, {
-                    arquivos: lista.length,
-                    videos: lista.filter((m) => ehMimeDeVideo(m.mime)).length,
-                  });
+                  const respondida = etapaRespondida(etapa, resposta, contarMidias(lista)[etapa.id]);
                   const marcada = marcas[etapa.id] !== undefined;
                   return (
                     <li

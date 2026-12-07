@@ -531,8 +531,14 @@ declaradas no JSON e não mudam nada em quem não as usa:
   envio. Cada checklist decide, etapa a etapa: no construtor da administração,
   as etapas "Conferir e foto ou vídeo" e "Somente foto ou vídeo" têm as opções
   **Foto obrigatória** e **Vídeo obrigatório**. Desmarcadas, basta marcar
-  "verificado" (ou, em "Somente foto ou vídeo", anexar qualquer foto ou vídeo).
-- **Vídeo.** Nas etapas de foto e vídeo o montador grava ou anexa vídeos (MP4,
+  "verificado" (ou, em "Somente foto ou vídeo", anexar qualquer arquivo). Um
+  PDF anexado não substitui a foto nem o vídeo exigido.
+- **Anexos na etapa.** Toda etapa com área de anexo ("Conferir e foto ou
+  vídeo", "Somente foto ou vídeo" e "Anexar PDF") aceita foto, vídeo e PDF, até
+  4 arquivos por etapa. A foto é comprimida no aparelho; PDF (até 25 MB) e
+  vídeo seguem como vieram. O relatório separa o que foi anexado
+  ("1 foto · 1 vídeo · 1 PDF") e embute os PDFs no documento.
+- **Vídeo.** O montador grava ou anexa vídeos (MP4,
   WebM ou MOV, até 50 MB cada, sem recompressão). Eles sincronizam com o
   servidor como as fotos. Vídeo não cabe num PDF: com as fotos embutidas, o PDF
   lista cada vídeo e eles seguem num ZIP `…-VIDEOS.zip`; com as fotos à parte,

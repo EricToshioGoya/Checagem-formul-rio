@@ -9,6 +9,7 @@ export {
   etapaRespondida,
   etapasAtivas,
   etapaVisivel,
+  fotosDe,
   idsPendentes,
   percentualDe,
   progressoDe,

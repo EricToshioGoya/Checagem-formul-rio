@@ -36,6 +36,7 @@ import {
   contarMidias,
   etapaRespondida,
   etapaVisivel,
+  fotosDe,
   progressoDe as progressoCompartilhado,
   SEM_MIDIAS,
   type ContagemMidias,
@@ -504,7 +505,7 @@ function etapasVisiveis(secao: Secao, formulario: FormularioDoDossie): Etapa[] {
   return secao.etapas.filter((e) => etapaVisivel(e, formulario.respostas));
 }
 
-/** Arquivos anexados à etapa: o total e quantos são vídeo. */
+/** Arquivos anexados à etapa: o total e quantos são vídeo e PDF. */
 function midiasDa(formulario: FormularioDoDossie, etapaId: string): ContagemMidias {
   const lista = formulario.midiasPorEtapa[etapaId];
   return lista ? (contarMidias(lista)[etapaId] ?? SEM_MIDIAS) : SEM_MIDIAS;
@@ -976,10 +977,14 @@ function formatarNumero(valor: number): string {
   return valor.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
 }
 
-/** "2 fotos · 1 vídeo": o que foi anexado numa etapa de foto e vídeo. */
-function descreverMidias({ arquivos, videos }: ContagemMidias): string {
-  const fotos = arquivos - videos;
-  return [fotos ? plural(fotos, 'foto', 'fotos') : '', videos ? plural(videos, 'vídeo', 'vídeos') : '']
+/** "2 fotos · 1 vídeo · 1 PDF": o que foi anexado na etapa. */
+function descreverMidias(midias: ContagemMidias): string {
+  const fotos = fotosDe(midias);
+  return [
+    fotos ? plural(fotos, 'foto', 'fotos') : '',
+    midias.videos ? plural(midias.videos, 'vídeo', 'vídeos') : '',
+    midias.pdfs ? plural(midias.pdfs, 'PDF', 'PDFs') : '',
+  ]
     .filter(Boolean)
     .join(' · ');
 }
@@ -992,11 +997,10 @@ function valorAferido(etapa: Etapa, resposta: Resposta | undefined, midias: Cont
       return resposta?.valor === true ? 'Sim' : '';
     case 'check_com_foto':
       if (resposta?.valor !== true) return anexados;
-      return anexados ? `Sim · ${anexados}` : 'Sim · sem foto ou vídeo';
+      return anexados ? `Sim · ${anexados}` : 'Sim · sem anexo';
     case 'foto':
-      return anexados;
     case 'anexo_pdf':
-      return midias.arquivos ? plural(midias.arquivos, 'anexo', 'anexos') : '';
+      return anexados;
     case 'numero':
       return typeof resposta?.valor === 'number' && Number.isFinite(resposta.valor)
         ? `${formatarNumero(resposta.valor)}${etapa.unidade ? ` ${etapa.unidade}` : ''}`

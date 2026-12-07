@@ -108,7 +108,7 @@ function etapaRetirada(formulario: FormularioDoDossie, etapaId: string): Etapa {
   const imagens = midias.filter((m) => m.mime !== 'application/pdf').length;
   let tipoResposta: Etapa['tipoResposta'] = imagens || !midias.length ? 'foto' : 'anexo_pdf';
   let grade: Etapa['grade'];
-  if (typeof valor === 'boolean') tipoResposta = imagens ? 'check_com_foto' : 'check';
+  if (typeof valor === 'boolean') tipoResposta = midias.length ? 'check_com_foto' : 'check';
   else if (typeof valor === 'number') tipoResposta = 'numero';
   else if (typeof valor === 'string') tipoResposta = 'texto';
   else if (valor && typeof valor === 'object') {
