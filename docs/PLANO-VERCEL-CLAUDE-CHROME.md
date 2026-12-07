@@ -147,7 +147,7 @@ Use o domínio de produção (`<URL>`). Para cada item, registre ✅/❌ e o que
 5. Menu de administração → aba **Sistema**: a lista "Pronto para publicar?" abre sem erro. Anote quais itens aparecem como pendência (esperado: aviso de e-mail/webhook não configurado; `APP_URL` configurado).
 6. Aba **Painéis**: os 5 painéis aparecem, cada um com checklists.
 7. **PWA:** no Chrome, o ícone de instalar aparece (barra de endereço) e `<URL>/manifest.webmanifest` retorna **200**.
-8. **Teste de arquivo (peça ao usuário):** com um montador de teste, enviar uma foto pequena e um PDF em um checklist e confirmar que abrem depois. Esse teste depende da Etapa 2 (Blob) estar no código publicado.
+8. **Teste de arquivo (peça ao usuário):** com um montador de teste, enviar uma foto pequena e um PDF **de até 4 MB** em um checklist e confirmar que abrem depois. (Arquivos maiores que 4,5 MB só funcionarão após o envio direto ao Blob, ainda em desenvolvimento: não conte falha acima desse tamanho como defeito.)
 9. No painel do Vercel → **Logs** (Runtime Logs), filtre por "Error" nas últimas 24 h e liste o que aparecer (sem segredos).
 
 **Critério de sucesso:** itens 1 a 7 ✅ e nenhum erro 500 nos logs durante os testes.
