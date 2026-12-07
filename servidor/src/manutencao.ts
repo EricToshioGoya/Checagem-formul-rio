@@ -1,6 +1,7 @@
 import { limparSessoesVencidas } from './banco.js';
 import { limparAvisosAntigos } from './avisos.js';
 import { limparTentativasVencidas } from './limite.js';
+import { armazenamento } from './armazenamento.js';
 import { faxinarMidias } from './midias.js';
 
 /**
@@ -13,4 +14,6 @@ export async function faxinar(): Promise<void> {
   await limparTentativasVencidas();
   await limparAvisosAntigos();
   await faxinarMidias();
+  // Envios diretos que nenhuma rota chegou a usar (aparelho sem rede, por ex.).
+  await (await armazenamento()).limparEnvios(Date.now() - 24 * 60 * 60 * 1000);
 }
