@@ -110,31 +110,15 @@ Em **Settings → Environment Variables**, adicione as variáveis abaixo para **
 6. Em **Settings → Cron Jobs**, confirme que as tarefas do `vercel.json` aparecem como **Enabled**. **Não crie nem edite crons pelo painel.**
 7. Em **Settings → Deployment Protection**, confirme que a **Production** está acessível ao público (sem "Vercel Authentication" bloqueando o domínio de produção). Se estiver bloqueado, **pergunte** ao usuário antes de alterar.
 
-## 8. Fase 6 — Preparar o banco (⚠️ fora do navegador)
+## 8. Fase 6 — Banco preparado automaticamente pelo build
 
-O Claude no Chrome **não** executa isto. Peça ao usuário para rodar, no terminal da máquina dele, dentro da pasta do repositório (exige a CLI do Vercel logada: `npm i -g vercel && vercel login`):
+Não há comando a rodar no computador. O `buildCommand` do `vercel.json` executa `npm run build && node scripts/migrarNoDeploy.mjs`: **só no build de Production**, a migração cria as tabelas, os 5 painéis iniciais, os checklists e os tipos. É idempotente (pode rodar a cada deploy).
 
-```bash
-vercel link
-```
+1. No log do build de Production (Deployments → deploy → **Build Logs**), procure a linha **`Banco pronto.`** (logo após o "PWA ... generateSW"). Copie as ~15 linhas em volta dela para o relatório (sem segredos).
+2. Se o build falhar nessa etapa, copie o erro (sem a `DATABASE_URL`) e **pare**: o problema é de conexão com o banco ou de código, e quem corrige é o desenvolvedor.
+3. Se aparecer `Migração do banco ignorada (VERCEL_ENV=preview)`, é esperado: previews não migram.
 
-```bash
-vercel env pull .env.local --environment=production
-```
-
-```bash
-npm ci
-```
-
-```bash
-npm run migrar
-```
-
-Esperado no final: `Banco pronto.` (cria as tabelas, os 5 painéis iniciais, os checklists e os tipos). É seguro rodar de novo.
-
-Depois, o usuário **apaga o arquivo `.env.local`** (ele contém segredos): `rm .env.local`.
-
-**Pause** aqui até o usuário confirmar `Banco pronto.`.
+Se for preciso migrar à mão (raro): `vercel env pull .env.local --environment=production`, depois `npm run migrar` no computador do usuário e `rm .env.local`.
 
 ## 9. Fase 7 — Verificação em produção
 
@@ -166,7 +150,7 @@ Fase 2  ✅/⚠️/⛔  Neon criado (região, DATABASE_URL presente: sim/não)
 Fase 3  ✅/⚠️/⛔  Blob criado (acesso, BLOB_READ_WRITE_TOKEN presente: sim/não)
 Fase 4  ✅/⚠️/⛔  variáveis criadas (liste só os NOMES)
 Fase 5  ✅/⚠️/⛔  deploy (Ready? crons ativos? região das funções?)
-Fase 6  ✅/⚠️/⛔  npm run migrar (confirmado pelo usuário?)
+Fase 6  ✅/⚠️/⛔  "Banco pronto." apareceu no log do build de Production?
 Fase 7  itens 1–9: ✅/❌ cada um
 
 Pendências e observações:
@@ -181,7 +165,7 @@ Erros encontrados (sem segredos):
 |---|---|---|
 | Build falha em `tsc -b` ou `validar-formularios` | Código com erro na branch publicada | Copiar o log (sem segredos) e avisar o usuário; **não** alterar o build command. |
 | `/api/...` retorna 404 | `vercel.json`/`api/` ausentes ou rewrite errado | Confirmar a Fase 0; avisar o usuário. |
-| `/api/...` retorna 500 | `DATABASE_URL` ausente ou banco sem tabelas | Conferir a Fase 2 e rodar a Fase 6. Ver Runtime Logs. |
+| `/api/...` retorna 500 | `DATABASE_URL` ausente ou banco sem tabelas | Conferir a Fase 2 e o log do build (Fase 6); se necessário, novo Redeploy. Ver Runtime Logs. |
 | Cadastro funciona, mas o usuário não vira administrador | `ADMIN_INICIAL` diferente do e-mail cadastrado, ou já existe administrador | Conferir a grafia do e-mail na Fase 4. |
 | Upload de arquivo grande falha | Blob não conectado ao ambiente Production | Conferir a Fase 3 (Production marcado). |
 | Cron não aparece | `vercel.json` sem `crons` ou plano sem suporte | Informar; **não** criar cron pelo painel. |
