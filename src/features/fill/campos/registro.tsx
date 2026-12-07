@@ -44,36 +44,14 @@ function ConfirmacaoComFoto(props: PropsCampo) {
   return (
     <div className="space-y-3">
       <Confirmacao {...props} />
-      <AreaFotos
-        preenchimentoId={props.preenchimentoId}
-        etapaId={props.etapa.id}
-        aceitaVideo
-        onAlterou={props.onFotosAlteradas}
-      />
+      <AreaFotos preenchimentoId={props.preenchimentoId} etapaId={props.etapa.id} onAlterou={props.onFotosAlteradas} />
     </div>
   );
 }
 
-function SomenteFotos(props: PropsCampo) {
-  return (
-    <AreaFotos
-      preenchimentoId={props.preenchimentoId}
-      etapaId={props.etapa.id}
-      aceitaVideo
-      onAlterou={props.onFotosAlteradas}
-    />
-  );
-}
-
-function AnexoPdf(props: PropsCampo) {
-  return (
-    <AreaFotos
-      preenchimentoId={props.preenchimentoId}
-      etapaId={props.etapa.id}
-      aceitaPdf
-      onAlterou={props.onFotosAlteradas}
-    />
-  );
+/** Etapas só de anexo (`foto` e `anexo_pdf`): a mesma área, que aceita foto, vídeo e PDF. */
+function SomenteAnexos(props: PropsCampo) {
+  return <AreaFotos preenchimentoId={props.preenchimentoId} etapaId={props.etapa.id} onAlterou={props.onFotosAlteradas} />;
 }
 
 function Numero({ etapa, valor, onChange }: PropsCampo) {
@@ -178,11 +156,11 @@ function GradeNumerica({ etapa, valor, onChange }: PropsCampo) {
 export const registroCampos: Record<TipoResposta, ComponentType<PropsCampo>> = {
   check: Confirmacao,
   check_com_foto: ConfirmacaoComFoto,
-  foto: SomenteFotos,
+  foto: SomenteAnexos,
   numero: Numero,
   texto: Texto,
   selecao: Selecao,
-  anexo_pdf: AnexoPdf,
+  anexo_pdf: SomenteAnexos,
   grade_numerica: GradeNumerica,
 };
 

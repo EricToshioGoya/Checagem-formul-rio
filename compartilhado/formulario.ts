@@ -39,16 +39,16 @@ export const ROTULOS_TIPO_RESPOSTA: Record<TipoResposta, string> = {
 export const DESCRICOES_TIPO_RESPOSTA: Record<TipoResposta, string> = {
   check: 'O montador só marca "verificado". Sem foto.',
   check_com_foto:
-    'O montador marca "verificado" e pode anexar fotos e vídeos. Com "Foto obrigatória" ou "Vídeo obrigatório", a etapa só conta com pelo menos um arquivo de cada exigido.',
-  foto: 'O montador só envia fotos ou vídeos — pelo menos um arquivo. Sem ele, a etapa fica pendente.',
+    'O montador marca "verificado" e pode anexar fotos, vídeos e PDFs. Com "Foto obrigatória" ou "Vídeo obrigatório", a etapa só conta com pelo menos um arquivo de cada exigido (PDF não substitui foto nem vídeo).',
+  foto: 'O montador só anexa arquivos (foto, vídeo ou PDF) — pelo menos um. Sem ele, a etapa fica pendente.',
   numero: 'O montador digita o valor medido, na unidade abaixo.',
   texto: 'O montador escreve a resposta.',
   selecao: 'O montador escolhe uma das opções abaixo.',
-  anexo_pdf: 'O montador anexa um arquivo PDF (laudo, relatório).',
+  anexo_pdf: 'O montador anexa o PDF (laudo, relatório); também pode anexar fotos e vídeos.',
   grade_numerica: 'O montador preenche uma tabela de medições.',
 };
 
-/** Tipos em que o montador anexa fotos e vídeos na etapa. */
+/** Tipos com as opções "Foto obrigatória" e "Vídeo obrigatório" no construtor. */
 export const TIPOS_COM_FOTO: readonly TipoResposta[] = ['check_com_foto', 'foto'];
 
 /**

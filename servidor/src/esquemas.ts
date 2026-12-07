@@ -1,5 +1,5 @@
 import { UID } from './midias.js';
-import { ehMimeDeVideo, MIMES_VIDEO, TAMANHO_MAXIMO_VIDEO } from '../../compartilhado/midias.js';
+import { ehMimeDeVideo, MIMES_VIDEO, TAMANHO_MAXIMO_PDF, TAMANHO_MAXIMO_VIDEO } from '../../compartilhado/midias.js';
 import { PADRAO_ID_TIPO } from '../../compartilhado/tiposChecklist.js';
 import { z } from 'zod';
 
@@ -186,8 +186,8 @@ export const MIMES_MIDIA = [
   ...MIMES_VIDEO,
 ] as const;
 
-/** 25 MB: um anexo PDF de laudo cabe; uma foto comprimida fica bem abaixo. */
-export const TAMANHO_MAXIMO_MIDIA = 25 * 1024 * 1024;
+/** O limite do PDF (25 MB) vale para foto e PDF: uma foto comprimida fica bem abaixo. */
+export const TAMANHO_MAXIMO_MIDIA = TAMANHO_MAXIMO_PDF;
 
 /** Limite do arquivo pelo tipo: o vídeo tem o seu, maior. */
 export function tamanhoMaximoDe(mime: string): number {

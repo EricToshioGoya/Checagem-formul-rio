@@ -1,5 +1,4 @@
-import { ehMimeDeVideo } from '../../../../compartilhado/midias';
-import type { MapaMidias } from '../../../../compartilhado/progresso';
+import { somarMidia, type MapaMidias } from '../../../../compartilhado/progresso';
 import { db } from '../db';
 import type { Midia } from '../tipos';
 
@@ -30,7 +29,7 @@ export const MidiaRepository = {
   },
 
   /**
-   * Contagem de arquivos e vídeos por etapa. Percorre apenas as chaves do
+   * Contagem de arquivos, vídeos e PDFs por etapa. Percorre apenas as chaves do
    * índice composto: os arquivos não são carregados, o que mantém o cálculo de
    * progresso rápido mesmo com centenas de fotos e vídeos gravados.
    */
@@ -41,9 +40,7 @@ export const MidiaRepository = {
       .between([preenchimentoId, '', ''], [preenchimentoId, '\uffff', '\uffff'])
       .eachKey((chave) => {
         const [, etapaId, mime] = chave as unknown as [number, string, string];
-        const atual = (mapa[etapaId] ??= { arquivos: 0, videos: 0 });
-        atual.arquivos += 1;
-        if (ehMimeDeVideo(mime)) atual.videos += 1;
+        somarMidia(mapa, etapaId, mime);
       });
     return mapa;
   },

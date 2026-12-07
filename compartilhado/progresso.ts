@@ -1,5 +1,5 @@
 import type { DefinicaoFormulario, Etapa } from './formulario.js';
-import { ehMimeDeVideo } from './midias.js';
+import { ehMimeDePdf, ehMimeDeVideo } from './midias.js';
 
 /**
  * Respostas e andamento de um checklist. Fica aqui, e não só no aplicativo,
@@ -20,35 +20,45 @@ export interface Resposta {
 /** `etapaId` → resposta. Etapas não respondidas simplesmente não existem no mapa. */
 export type MapaRespostas = Record<string, Resposta>;
 
-/** Arquivos anexados a uma etapa: o total e, dentre eles, quantos são vídeo. */
+/**
+ * Arquivos anexados a uma etapa: o total e, dentre eles, quantos são vídeo e
+ * quantos são PDF. Qualquer etapa com área de anexo aceita os três tipos; o
+ * que sobra (nem vídeo, nem PDF) é foto.
+ */
 export interface ContagemMidias {
   arquivos: number;
   videos: number;
+  pdfs: number;
 }
 
 /** `etapaId` → arquivos anexados. Etapa sem arquivo não precisa constar. */
 export type MapaMidias = Record<string, ContagemMidias>;
 
-export const SEM_MIDIAS: ContagemMidias = Object.freeze({ arquivos: 0, videos: 0 });
+export const SEM_MIDIAS: ContagemMidias = Object.freeze({ arquivos: 0, videos: 0, pdfs: 0 });
 
-/** Conta, por etapa, os arquivos e os vídeos de uma lista de mídias. */
+/** Soma um arquivo, pelo tipo, à contagem da etapa (criada se ainda não houver). */
+export function somarMidia(mapa: MapaMidias, etapaId: string, mime: string): void {
+  const atual = (mapa[etapaId] ??= { arquivos: 0, videos: 0, pdfs: 0 });
+  atual.arquivos += 1;
+  if (ehMimeDeVideo(mime)) atual.videos += 1;
+  else if (ehMimeDePdf(mime)) atual.pdfs += 1;
+}
+
+/** Conta, por etapa, os arquivos, os vídeos e os PDFs de uma lista de mídias. */
 export function contarMidias(midias: Iterable<{ etapaId: string; mime: string }>): MapaMidias {
   const mapa: MapaMidias = {};
-  for (const m of midias) {
-    const atual = (mapa[m.etapaId] ??= { arquivos: 0, videos: 0 });
-    atual.arquivos += 1;
-    if (ehMimeDeVideo(m.mime)) atual.videos += 1;
-  }
+  for (const m of midias) somarMidia(mapa, m.etapaId, m.mime);
   return mapa;
 }
 
-/**
- * A etapa tem a foto e o vídeo que exige. Nas etapas de foto e vídeo não há
- * PDF, então o que não é vídeo é foto.
- */
+/** Fotos anexadas: o que não é vídeo nem PDF. */
+export function fotosDe(midias: ContagemMidias): number {
+  return midias.arquivos - midias.videos - midias.pdfs;
+}
+
+/** A etapa tem a foto e o vídeo que exige. PDF não substitui foto nem vídeo. */
 function temMidiasExigidas(etapa: Etapa, midias: ContagemMidias): boolean {
-  const fotos = midias.arquivos - midias.videos;
-  return (!etapa.fotoObrigatoria || fotos > 0) && (!etapa.videoObrigatorio || midias.videos > 0);
+  return (!etapa.fotoObrigatoria || fotosDe(midias) > 0) && (!etapa.videoObrigatorio || midias.videos > 0);
 }
 
 export interface Progresso {
