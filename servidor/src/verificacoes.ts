@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
 import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario';
 import { calcularProgresso, contarMidias, type MapaRespostas } from '../../compartilhado/progresso';
 import { infoDoTipo } from '../../compartilhado/tiposChecklist';
@@ -8,7 +7,7 @@ import { registrar } from './auditoria';
 import { avisar } from './avisos';
 import { banco, emTransacao, type Usuario } from './banco';
 import { gerarCertificadoDoModelo, novoCodigoCertificado } from './certificadosChecklist';
-import { caminhoDocumento, conferirHashRecebido, paraBusca } from './documentos';
+import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos';
 import {
   conclusaoVerificacaoSchema,
   decisaoVerificacaoSchema,
@@ -20,7 +19,7 @@ import {
   type ItemNaoConforme,
 } from './esquemas';
 import { obterDefinicao, painelDoFormulario } from './formularios';
-import { caminhoMidia, gravarMidia, hashDe, hashDoArquivo, uidValido } from './midias';
+import { existeMidia, gravarMidia, hashDe, hashEtamanhoDaMidia, uidValido } from './midias';
 import { lerPagina } from './paginacao';
 import {
   ErroHttp,
@@ -175,7 +174,7 @@ async function midiasDo(id: number): Promise<MidiaDoEnvio[]> {
 
 /** O arquivo da foto já está no servidor e é desta conta. */
 async function fotoDaConta(eu: Usuario, uid: string): Promise<boolean> {
-  if (!existsSync(caminhoMidia(uid))) return false;
+  if (!(await existeMidia(uid))) return false;
   return Boolean(
     await banco
             .prepare(
@@ -189,15 +188,16 @@ async function fotoDaConta(eu: Usuario, uid: string): Promise<boolean> {
   );
 }
 
-/** Marca a foto como recebida, gravando o SHA-256 e o tamanho do arquivo em disco. */
+/** Marca a foto como recebida, gravando o SHA-256 e o tamanho do arquivo guardado. */
 async function marcarRecebida(id: number, uid: string): Promise<void> {
-  const caminho = caminhoMidia(uid);
+  const guardada = await hashEtamanhoDaMidia(uid);
+  if (!guardada) throw new Error(`Foto ${uid} ausente do armazenamento.`);
   await banco
         .prepare(
           `UPDATE midias_protegidas SET situacao = 'recebida', sha256 = ?, tamanho = ?
         WHERE origem = 'verificacao' AND origemId = ? AND uid = ? AND situacao = 'pendente'`,
         )
-        .run(hashDoArquivo(caminho), statSync(caminho).size, id, uid);
+        .run(guardada.sha256, guardada.tamanho, id, uid);
 }
 
 /** As fotos citadas que ainda não chegaram; as que o servidor já tem são dadas por recebidas. */
@@ -581,7 +581,7 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
       throw new ErroHttp(409, 'Identificador de foto já usado.');
     }
 
-    if (!existsSync(caminhoMidia(midiaUid))) await gravarMidia(midiaUid, dados);
+    if (!(await existeMidia(midiaUid))) await gravarMidia(midiaUid, dados);
     await marcarRecebida(l.id, midiaUid);
     return { ok: true };
   },
@@ -882,12 +882,12 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
           )
           .get(uid)) as { mime: string; sha256: string; tamanho: number } | undefined;
     if (protegida) {
-      return new RespostaArquivo((await caminhoDocumento(uid, protegida.sha256, Number(protegida.tamanho))), protegida.mime);
+      return new RespostaArquivo(await documentoGuardado(uid, Number(protegida.tamanho)), protegida.mime);
     }
     const sincronizada = (await banco.prepare('SELECT mime FROM sync_midias WHERE uid = ?').get(uid)) as
       | { mime: string }
       | undefined;
-    if (sincronizada && existsSync(caminhoMidia(uid))) return new RespostaArquivo(caminhoMidia(uid), sincronizada.mime);
+    if (sincronizada && (await existeMidia(uid))) return new RespostaArquivo(uid, sincronizada.mime);
     throw new ErroHttp(404, 'Foto não encontrada.');
   },
 };

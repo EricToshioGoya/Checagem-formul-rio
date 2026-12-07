@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { TAMANHO_MAXIMO_VIDEO } from '../../compartilhado/midias';
 import { uidProjetoLegado } from '../../compartilhado/projeto';
 import { banco, emTransacao } from './banco';
@@ -9,7 +8,7 @@ import {
   type DocumentoProjeto,
 } from './esquemas';
 import { andamentoDoDocumento } from './andamento';
-import { caminhoMidia, gravarMidia, moverParaLixeira, uidValido } from './midias';
+import { existeMidia, gravarMidia, moverParaLixeira, uidValido } from './midias';
 import { ErroHttp, exigirAcessoAoPainel, exigirSessao, RespostaArquivo, type Contexto } from './rotas';
 
 /**
@@ -290,8 +289,7 @@ export const rotasSync: Record<string, Manipulador> = {
           .get(uid, eu.id)) as { painelId: number; mime: string } | undefined;
     if (!linha) throw new ErroHttp(404, 'Mídia não encontrada.');
     await exigirAcessoAoPainel(eu, Number(linha.painelId));
-    const caminho = caminhoMidia(uid);
-    if (!existsSync(caminho)) throw new ErroHttp(404, 'Mídia não encontrada.');
-    return new RespostaArquivo(caminho, linha.mime);
+    if (!(await existeMidia(uid))) throw new ErroHttp(404, 'Mídia não encontrada.');
+    return new RespostaArquivo(uid, linha.mime);
   },
 };

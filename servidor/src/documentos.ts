@@ -1,12 +1,11 @@
-import { existsSync, statSync } from 'node:fs';
 import { banco } from './banco';
-import { caminhoMidia, hashDe } from './midias';
+import { hashDe, tamanhoMidia } from './midias';
 import { ErroHttp } from './rotas';
 
 /**
  * Regras comuns aos documentos guardados (PDFs, certificados e fotos citadas
  * num documento): o conteúdo só é aceito se conferir com o SHA-256 calculado
- * no aparelho, e a leitura restaura do backup o arquivo que tiver sumido.
+ * no aparelho.
  */
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -43,12 +42,12 @@ export function conferirHashRecebido(informado: string | null | undefined, dados
 }
 
 /**
- * Caminho de um documento guardado. Arquivo ausente ou com outro tamanho é
- * registrado para a tela Sistema e recusado.
+ * Confere que o documento guardado existe, com o tamanho registrado, e devolve
+ * o `uid` para a resposta. Arquivo ausente ou de outro tamanho é registrado
+ * para a tela Sistema e recusado.
  */
-export async function caminhoDocumento(uid: string, _sha256: string, tamanho: number): Promise<string> {
-  const caminho = caminhoMidia(uid);
-  if (existsSync(caminho) && statSync(caminho).size === tamanho) return caminho;
+export async function documentoGuardado(uid: string, tamanho: number): Promise<string> {
+  if ((await tamanhoMidia(uid)) === tamanho) return uid;
   await banco
     .prepare(
       `INSERT INTO integridade_arquivos (uid, situacao, verificadoEm, detalhe) VALUES (?, 'ausente', ?, ?)

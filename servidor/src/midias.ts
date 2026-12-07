@@ -1,26 +1,12 @@
 import { createHash } from 'node:crypto';
-import {
-  closeSync,
-  existsSync,
-  fsyncSync,
-  mkdirSync,
-  openSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeSync,
-} from 'node:fs';
-import { dirname, join } from 'node:path';
-import { ARQUIVO_BANCO, banco } from './banco';
+import { banco } from './banco';
+import { armazenamento } from './armazenamento';
 import { ErroHttp } from './erroHttp';
 
 /**
- * Fotos e anexos sincronizados ficam em disco, um arquivo por mídia, com o
- * `uid` como nome — e não dentro do banco: centenas de fotos por painel
- * tornariam o arquivo do banco, e cada backup diário dele, enormes.
+ * Fotos e anexos sincronizados ficam fora do banco, um arquivo por mídia, com
+ * o `uid` como nome (ver `armazenamento.ts`: disco em desenvolvimento, Vercel
+ * Blob em produção): centenas de fotos por painel tornariam o banco enorme.
  *
  * Excluir não apaga na hora: o arquivo vai para a lixeira e some depois de
  * 30 dias. Uma remoção por engano tem esse prazo para ser desfeita.
@@ -30,8 +16,6 @@ import { ErroHttp } from './erroHttp';
  * lixeira: ver `documentosEntre`.
  */
 
-export const PASTA_MIDIAS = process.env.MIDIAS_PASTA ?? join(dirname(ARQUIVO_BANCO), 'midias');
-export const PASTA_LIXEIRA = join(dirname(PASTA_MIDIAS), 'midias-excluidas');
 const DIAS_NA_LIXEIRA = 30;
 
 export const UID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -40,74 +24,55 @@ export function uidValido(uid: string): boolean {
   return UID.test(uid);
 }
 
-/** Caminho da mídia. O `uid` validado impede qualquer `..` no nome. */
-export function caminhoMidia(uid: string): string {
+/** `uid` em minúsculas, validado: impede qualquer `..` no nome do arquivo. */
+function chave(uid: string): string {
   if (!uidValido(uid)) throw new Error('Identificador de mídia inválido.');
-  return join(PASTA_MIDIAS, uid.toLowerCase());
+  return uid.toLowerCase();
 }
 
 export function hashDe(dados: Buffer): string {
   return createHash('sha256').update(dados).digest('hex');
 }
 
-/** SHA-256 de um arquivo do disco. */
-export function hashDoArquivo(caminho: string): string {
-  return hashDe(readFileSync(caminho));
+/** O arquivo existe no armazenamento? */
+export async function existeMidia(uid: string): Promise<boolean> {
+  return (await (await armazenamento()).tamanho(chave(uid))) !== null;
+}
+
+/** Tamanho em bytes, ou `null` se o arquivo não existe. */
+export async function tamanhoMidia(uid: string): Promise<number | null> {
+  return (await armazenamento()).tamanho(chave(uid));
+}
+
+/** Conteúdo inteiro, ou `null` se o arquivo não existe. */
+export async function lerMidia(uid: string): Promise<Buffer | null> {
+  return (await armazenamento()).ler(chave(uid));
+}
+
+/** Fluxo para a resposta HTTP, ou `null` se o arquivo não existe. */
+export async function abrirMidia(uid: string) {
+  return (await armazenamento()).abrir(chave(uid));
+}
+
+/** SHA-256 e tamanho do arquivo guardado, ou `null` se ele não existe. */
+export async function hashEtamanhoDaMidia(uid: string): Promise<{ sha256: string; tamanho: number } | null> {
+  const dados = await lerMidia(uid);
+  return dados ? { sha256: hashDe(dados), tamanho: dados.length } : null;
 }
 
 /**
- * Grava a entrada de diretório no disco. Sem isso, uma queda de energia logo
- * depois do rename pode fazer o arquivo "sumir" com o conteúdo já gravado. O
- * Windows não abre pasta para isso; o NTFS registra o rename no próprio journal.
- */
-export function sincronizarPasta(pasta: string): void {
-  if (process.platform === 'win32') return;
-  try {
-    const fd = openSync(pasta, 'r');
-    try {
-      fsyncSync(fd);
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    // Sistema de arquivos sem suporte: o rename já é atômico.
-  }
-}
-
-/**
- * Grava num arquivo temporário, força a gravação no disco (fsync) e só então
- * renomeia: quem lê vê o arquivo antigo inteiro ou o novo inteiro, e um
- * arquivo confirmado ao aparelho sobrevive a uma queda de energia.
- */
-export function gravarArquivoSeguro(destino: string, dados: Buffer): void {
-  mkdirSync(dirname(destino), { recursive: true });
-  const temporario = `${destino}.parcial`;
-  const fd = openSync(temporario, 'w');
-  try {
-    let escrito = 0;
-    while (escrito < dados.length) {
-      escrito += writeSync(fd, dados, escrito, dados.length - escrito);
-    }
-    fsyncSync(fd);
-  } finally {
-    closeSync(fd);
-  }
-  renameSync(temporario, destino);
-  sincronizarPasta(dirname(destino));
-}
-
-/**
- * Grava a mídia com `fsync`: nunca fica uma foto pela metade. Um documento já
+ * Grava a mídia por inteiro: nunca fica uma foto pela metade. Um documento já
  * guardado (PDF, certificado, foto de um envio) nunca é sobrescrito: com o
  * mesmo conteúdo, a gravação é dispensada; com outro, é recusada.
  */
 export async function gravarMidia(uid: string, dados: Buffer): Promise<void> {
-  const caminho = caminhoMidia(uid);
-  if (existsSync(caminho) && (await documentosEntre([uid])).size) {
-    if (hashDoArquivo(caminho) === hashDe(dados)) return;
+  const nome = chave(uid);
+  const atual = await lerMidia(nome);
+  if (atual && (await documentosEntre([nome])).size) {
+    if (hashDe(atual) === hashDe(dados)) return;
     throw new ErroHttp(409, 'Identificador já usado por um documento guardado.', 'documento-guardado');
   }
-  gravarArquivoSeguro(caminho, dados);
+  await (await armazenamento()).gravar(nome, dados);
 }
 
 /**
@@ -134,17 +99,11 @@ export async function moverParaLixeira(uids: Iterable<string>): Promise<void> {
   const lista = [...uids].filter(uidValido);
   if (!lista.length) return;
   const protegidos = await documentosEntre(lista);
-  mkdirSync(PASTA_LIXEIRA, { recursive: true });
-  const agora = new Date();
+  const deposito = await armazenamento();
   for (const uid of lista) {
     // Foto citada num documento: o registro de sincronização sai, o arquivo fica.
     if (protegidos.has(uid.toLowerCase())) continue;
-    const origem = caminhoMidia(uid);
-    if (!existsSync(origem)) continue;
-    const destino = join(PASTA_LIXEIRA, uid.toLowerCase());
-    renameSync(origem, destino);
-    // A data do arquivo marca a entrada na lixeira; é por ela que se apaga.
-    utimesSync(destino, agora, agora);
+    await deposito.paraLixeira(uid.toLowerCase());
   }
 }
 
@@ -196,21 +155,10 @@ export async function uidsConhecidos(): Promise<Set<string>> {
  * feitas direto no banco), e o que está na lixeira há mais de 30 dias some.
  */
 export async function faxinarMidias(): Promise<void> {
-  if (existsSync(PASTA_MIDIAS)) {
-    const conhecidas = await uidsConhecidos();
-    const orfas = readdirSync(PASTA_MIDIAS).filter(
-      (nome) => uidValido(nome) && !conhecidas.has(nome.toLowerCase()),
-    );
-    await moverParaLixeira(orfas);
-    for (const nome of readdirSync(PASTA_MIDIAS)) {
-      if (nome.endsWith('.parcial')) rmSync(join(PASTA_MIDIAS, nome), { force: true });
-    }
-  }
-  if (existsSync(PASTA_LIXEIRA)) {
-    const limite = Date.now() - DIAS_NA_LIXEIRA * 86_400_000;
-    for (const nome of readdirSync(PASTA_LIXEIRA)) {
-      const caminho = join(PASTA_LIXEIRA, nome);
-      if (statSync(caminho).mtimeMs < limite) rmSync(caminho, { force: true });
-    }
-  }
+  const deposito = await armazenamento();
+  const conhecidas = await uidsConhecidos();
+  const orfas = (await deposito.listar()).filter((nome) => uidValido(nome) && !conhecidas.has(nome.toLowerCase()));
+  await moverParaLixeira(orfas);
+  await deposito.limparParciais();
+  await deposito.limparLixeira(Date.now() - DIAS_NA_LIXEIRA * 86_400_000);
 }

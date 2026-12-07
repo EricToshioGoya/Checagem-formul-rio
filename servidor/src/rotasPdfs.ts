@@ -1,6 +1,6 @@
 import { codigoPdfValido, gerarCodigoPdf, normalizarCodigoPdf } from '../../compartilhado/codigoPdf';
 import { banco, emTransacao } from './banco';
-import { caminhoDocumento, conferirHashRecebido, paraBusca } from './documentos';
+import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos';
 import { gravarMidia, uidValido } from './midias';
 import { lerPagina } from './paginacao';
 import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas';
@@ -278,6 +278,6 @@ export const rotasPdfs: Record<string, Manipulador> = {
       | { sha256: string; tamanho: number }
       | undefined;
     if (!pdf) throw new ErroHttp(404, 'PDF não encontrado.');
-    return new RespostaArquivo((await caminhoDocumento(uid, pdf.sha256, Number(pdf.tamanho))), 'application/pdf');
+    return new RespostaArquivo(await documentoGuardado(uid, Number(pdf.tamanho)), 'application/pdf');
   },
 };

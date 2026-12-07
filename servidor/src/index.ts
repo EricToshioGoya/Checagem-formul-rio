@@ -1,6 +1,6 @@
 // Primeiro de tudo: os módulos abaixo leem `process.env` ao carregar.
 import './ambiente';
-import { createReadStream, readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createServer as createServerHttps } from 'node:https';
 import { banco, limparSessoesVencidas, migrarFluxoParaChecklists, semearPaineis } from './banco';
@@ -19,6 +19,7 @@ import {
 import { POLITICA_SEGURANCA, aplicativoDisponivel, servirArquivo } from './estaticos';
 import { limparTentativasVencidas } from './limite';
 import { faxinarMidias } from './midias';
+import { abrirMidia } from './midias';
 import { ErroHttp, RespostaArquivo, rotas as rotasBase, type Contexto } from './rotas';
 import { rotasGestao } from './rotasGestao';
 import { rotasSync } from './rotasSync';
@@ -180,15 +181,17 @@ function responder(req: IncomingMessage, res: ServerResponse, status: number, da
   res.end(corpo);
 }
 
-function responderArquivo(req: IncomingMessage, res: ServerResponse, arquivo: RespostaArquivo): void {
+async function responderArquivo(req: IncomingMessage, res: ServerResponse, arquivo: RespostaArquivo): Promise<void> {
+  const aberto = await abrirMidia(arquivo.uid);
+  if (!aberto) throw new ErroHttp(404, 'Arquivo não encontrado.');
   res.writeHead(200, {
     ...cabecalhosSeguranca(req),
     'Content-Type': arquivo.mime,
-    'Content-Length': statSync(arquivo.caminho).size,
+    'Content-Length': aberto.tamanho,
     // A mídia nunca muda depois de gravada: o `uid` é o nome dela.
     'Cache-Control': 'private, max-age=31536000, immutable',
   });
-  createReadStream(arquivo.caminho).pipe(res);
+  aberto.stream.pipe(res);
 }
 
 // Tudo dentro do `try`, inclusive ler o endereço e escolher a rota: qualquer
@@ -245,7 +248,7 @@ async function atender(req: IncomingMessage, res: ServerResponse): Promise<void>
       consulta: endereco.searchParams,
     };
     const resultado = await rota.manipulador(ctx);
-    if (resultado instanceof RespostaArquivo) responderArquivo(req, res, resultado);
+    if (resultado instanceof RespostaArquivo) await responderArquivo(req, res, resultado);
     else responder(req, res, 200, resultado);
   } catch (erro) {
     if (res.headersSent) {

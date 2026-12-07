@@ -1,10 +1,9 @@
 import { randomInt } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
 import { carimbarCertificado, type DadosCarimbo } from './carimboCertificado';
 import { banco } from './banco';
-import { caminhoDocumento, conferirHashRecebido } from './documentos';
-import { gravarMidia, uidValido } from './midias';
+import { documentoGuardado, conferirHashRecebido } from './documentos';
+import { gravarMidia, lerMidia, uidValido } from './midias';
 import { ErroHttp, RespostaArquivo, exigirAdmin, exigirSessao, type Contexto } from './rotas';
 
 /**
@@ -46,7 +45,9 @@ async function lerModelo(uid: string): Promise<Buffer> {
   if (!modelo) {
     throw new ErroHttp(409, 'O checklist não tem o modelo do certificado. Envie o modelo ao editar o checklist.', 'sem-modelo-certificado');
   }
-  return readFileSync(await caminhoDocumento(uid, modelo.sha256, Number(modelo.tamanho)));
+  const dados = await lerMidia(await documentoGuardado(uid, Number(modelo.tamanho)));
+  if (!dados) throw new ErroHttp(503, 'O modelo do certificado está indisponível no momento.');
+  return dados;
 }
 
 /** Gera o certificado a partir do modelo registrado do checklist. */
@@ -128,7 +129,7 @@ export const rotasCertificadosChecklist: Record<string, Manipulador> = {
       | { sha256: string; tamanho: number }
       | undefined;
     if (!modelo) throw new ErroHttp(404, 'Modelo não encontrado.');
-    return new RespostaArquivo((await caminhoDocumento(uid, modelo.sha256, Number(modelo.tamanho))), 'application/pdf');
+    return new RespostaArquivo(await documentoGuardado(uid, Number(modelo.tamanho)), 'application/pdf');
   },
 
   /** O montador baixa o certificado emitido para o checklist que enviou. */
@@ -143,6 +144,6 @@ export const rotasCertificadosChecklist: Record<string, Manipulador> = {
           .prepare('SELECT sha256, tamanho FROM certificados_anexos WHERE uid = ?')
           .get(l.certificadoUid)) as { sha256: string; tamanho: number } | undefined;
     if (!anexo) throw new ErroHttp(404, 'Certificado não encontrado.');
-    return new RespostaArquivo((await caminhoDocumento(l.certificadoUid, anexo.sha256, Number(anexo.tamanho))), 'application/pdf');
+    return new RespostaArquivo(await documentoGuardado(l.certificadoUid, Number(anexo.tamanho)), 'application/pdf');
   },
 };

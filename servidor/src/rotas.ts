@@ -83,10 +83,10 @@ export interface Contexto {
   consulta: URLSearchParams;
 }
 
-/** Resposta que é um arquivo em disco, e não JSON: o servidor o transmite. */
+/** Resposta que é um arquivo do armazenamento, e não JSON: o servidor o transmite. */
 export class RespostaArquivo {
   constructor(
-    readonly caminho: string,
+    readonly uid: string,
     readonly mime: string,
   ) {}
 }

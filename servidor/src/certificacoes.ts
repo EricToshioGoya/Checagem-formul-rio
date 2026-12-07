@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
 import { codigoDe } from '../../compartilhado/formulario';
 import { calcularProgresso, contarMidias, idsPendentes, type MapaRespostas } from '../../compartilhado/progresso';
 import { registrar } from './auditoria';
 import { avisar } from './avisos';
 import { banco, emTransacao, type Usuario } from './banco';
 import { PREFIXO_CERTIFICADO } from './configuracao';
-import { caminhoDocumento, conferirHashRecebido, paraBusca } from './documentos';
+import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos';
 import {
   devolucaoSchema,
   envioCertificacaoSchema,
@@ -15,7 +14,7 @@ import {
   type ItemNaoConforme,
 } from './esquemas';
 import { obterDefinicao, painelDoFormulario } from './formularios';
-import { caminhoMidia, gravarMidia, hashDoArquivo, moverParaLixeira, uidValido } from './midias';
+import { existeMidia, gravarMidia, hashEtamanhoDaMidia, moverParaLixeira, uidValido } from './midias';
 import {
   ErroHttp,
   RespostaArquivo,
@@ -348,8 +347,8 @@ async function protegerFotos(l: Linha): Promise<void> {
   for (const m of JSON.parse(l.midias) as MidiaCitada[]) {
     const uid = m.uid.toLowerCase();
     if (!uidValido(uid)) continue;
-    const caminho = caminhoMidia(uid);
-    const presente = existsSync(caminho);
+    const guardada = await hashEtamanhoDaMidia(uid);
+    const presente = guardada !== null;
     await inserir.run(
             l.id,
             uid,
@@ -358,8 +357,8 @@ async function protegerFotos(l: Linha): Promise<void> {
             m.etapaId,
             m.ordem ?? 0,
             presente ? 'recebida' : 'ausente',
-            presente ? hashDoArquivo(caminho) : null,
-            presente ? statSync(caminho).size : null,
+            guardada?.sha256 ?? null,
+            guardada?.tamanho ?? null,
           );
   }
 }
@@ -631,11 +630,13 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
       | { nome: string; email: string }
       | undefined;
     const painel = await nomeDoPainel(Number(l.painelId));
-    const midias = (JSON.parse(l.midias) as MidiaCitada[]).map((m) => ({
-      ...m,
-      uid: m.uid.toLowerCase(),
-      recebida: existsSync(caminhoMidia(m.uid.toLowerCase())),
-    }));
+    const midias = await Promise.all(
+      (JSON.parse(l.midias) as MidiaCitada[]).map(async (m) => ({
+        ...m,
+        uid: m.uid.toLowerCase(),
+        recebida: await existeMidia(m.uid.toLowerCase()),
+      })),
+    );
     return {
       solicitacao: {
         ...(await descrever(l)),
@@ -890,7 +891,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
           .prepare('SELECT mime, sha256, tamanho FROM certificados_anexos WHERE uid = ? AND certificacaoId = ?')
           .get(anexoUid, l.id)) as { mime: string; sha256: string; tamanho: number } | undefined;
     if (!anexo) throw new ErroHttp(404, 'Certificado não encontrado.');
-    return new RespostaArquivo((await caminhoDocumento(anexoUid, anexo.sha256, Number(anexo.tamanho))), anexo.mime);
+    return new RespostaArquivo(await documentoGuardado(anexoUid, Number(anexo.tamanho)), anexo.mime);
   },
 
   /** A administração baixa qualquer certificado anexado. */
@@ -902,7 +903,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
       | { mime: string; sha256: string; tamanho: number }
       | undefined;
     if (!anexo) throw new ErroHttp(404, 'Certificado não encontrado.');
-    return new RespostaArquivo((await caminhoDocumento(uid, anexo.sha256, Number(anexo.tamanho))), anexo.mime);
+    return new RespostaArquivo(await documentoGuardado(uid, Number(anexo.tamanho)), anexo.mime);
   },
 
   /** Registro das emissões: todos os certificados numerados, com o arquivo anexado. */

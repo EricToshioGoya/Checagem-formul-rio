@@ -1,6 +1,5 @@
-import { existsSync } from 'node:fs';
 import { banco } from './banco';
-import { caminhoMidia, gravarMidia, uidValido } from './midias';
+import { existeMidia, gravarMidia, uidValido } from './midias';
 import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas';
 
 /**
@@ -95,8 +94,7 @@ export const rotasApoio: Record<string, Manipulador> = {
     const linha = (await banco.prepare('SELECT mime FROM apoio_midias WHERE uid = ?').get(uid)) as
       | { mime: string }
       | undefined;
-    const caminho = caminhoMidia(uid);
-    if (!linha || !existsSync(caminho)) throw new ErroHttp(404, 'Imagem não encontrada.');
-    return new RespostaArquivo(caminho, linha.mime);
+    if (!linha || !(await existeMidia(uid))) throw new ErroHttp(404, 'Imagem não encontrada.');
+    return new RespostaArquivo(uid, linha.mime);
   },
 };
