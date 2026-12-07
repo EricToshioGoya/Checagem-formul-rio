@@ -16,6 +16,7 @@ import { rotasDocumentos } from './rotasDocumentos.js';
 import { rotasVerificacoes } from './verificacoes.js';
 import { rotasCertificadosChecklist, TAMANHO_MAXIMO_MODELO } from './certificadosChecklist.js';
 import { rotasCron } from './rotasCron.js';
+import { apagarEnvio, lerEnvio, rotasEnvios } from './envios.js';
 
 /**
  * Tratador das requisições, sem subir servidor nem iniciar tarefas: quem usa
@@ -27,6 +28,7 @@ import { rotasCron } from './rotasCron.js';
 const rotas = {
   ...rotasBase,
   ...rotasCron,
+  ...rotasEnvios,
   ...rotasGestao,
   ...rotasSync,
   ...rotasApoio,
@@ -219,6 +221,10 @@ export async function atender(req: IncomingMessage, res: ServerResponse): Promis
     const sessao = await sessaoDoToken(token);
     const limite = LIMITES[rota.chave] ?? LIMITE_JSON;
     const recebeArquivo = ROTAS_ARQUIVO.has(rota.chave);
+    // Arquivo grande: o aparelho já o subiu ao armazenamento e só cita o envio.
+    const cabecalhoEnvio = req.headers['x-envio'];
+    const envioId = recebeArquivo && typeof cabecalhoEnvio === 'string' && cabecalhoEnvio ? cabecalhoEnvio : null;
+    if (envioId && !sessao) throw new ErroHttp(401, 'Faça login para continuar.');
     const temCorpo = metodo !== 'GET' && metodo !== 'DELETE';
     const ctx: Contexto = {
       token,
@@ -226,12 +232,19 @@ export async function atender(req: IncomingMessage, res: ServerResponse): Promis
       perfil: sessao?.perfil ?? null,
       ip: enderecoDoCliente(req.headers['x-forwarded-for'], req.socket.remoteAddress ?? ''),
       corpo: temCorpo && !recebeArquivo ? await lerJson(req, limite) : {},
-      corpoBruto: temCorpo && recebeArquivo ? await lerBytes(req, limite) : undefined,
+      corpoBruto: !(temCorpo && recebeArquivo)
+        ? undefined
+        : envioId
+          ? await lerEnvio(sessao!.usuario.id, envioId, limite)
+          : await lerBytes(req, limite),
       tipoConteudo: req.headers['content-type'],
       params: rota.params,
       consulta: endereco.searchParams,
     };
     const resultado = await rota.manipulador(ctx);
+    // O envio direto só se apaga depois de a rota aceitá-lo; se ela recusou,
+    // o aparelho pode tentar de novo com o mesmo arquivo.
+    if (envioId && sessao) await apagarEnvio(sessao.usuario.id, envioId).catch(() => undefined);
     if (resultado instanceof RespostaArquivo) await responderArquivo(req, res, resultado);
     else responder(req, res, 200, resultado);
   } catch (erro) {

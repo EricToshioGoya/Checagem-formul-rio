@@ -123,18 +123,61 @@ async function pedir<T>(metodo: string, caminho: string, corpo?: unknown): Promi
   return dados as T;
 }
 
+/**
+ * Acima disto o corpo não passa pela API no Vercel (limite de 4,5 MB por
+ * requisição): o arquivo sobe direto ao armazenamento e a rota o recebe por
+ * referência (`X-Envio`).
+ */
+const LIMITE_CORPO_DIRETO = 4 * 1024 * 1024;
+
+let envioDireto: Promise<boolean> | null = null;
+
+/** O servidor diz se aceita envio direto (só no Vercel, com o Blob); a resposta vale até recarregar. */
+function envioDiretoDisponivel(): Promise<boolean> {
+  envioDireto ??= pedir<{ disponivel: boolean }>('GET', '/api/envios/direto')
+    .then((r) => r.disponivel)
+    .catch(() => {
+      envioDireto = null; // sem rede agora: pergunta de novo no próximo envio
+      return false;
+    });
+  return envioDireto;
+}
+
+/** Sobe o arquivo ao armazenamento com o token que a API emite; devolve o id do envio. */
+async function subirDireto(arquivo: Blob): Promise<string> {
+  const token = lerToken();
+  const usuario = lerUsuarioGuardado()?.usuario;
+  if (!token || !usuario) throw new ErroApi(401, 'Faça login para continuar.');
+  const id = crypto.randomUUID();
+  // Carregado só quando há arquivo grande: fica fora do pacote inicial.
+  const { upload } = await import('@vercel/blob/client');
+  try {
+    await upload(`envios/${usuario.id}/${id}`, arquivo, {
+      access: 'private',
+      handleUploadUrl: '/api/envios/token',
+      headers: { Authorization: `Bearer ${token}` },
+      contentType: arquivo.type || 'application/octet-stream',
+    });
+  } catch {
+    throw new ErroApi(0, 'Não foi possível enviar o arquivo. Verifique a rede e tente de novo.');
+  }
+  return id;
+}
+
 /** Envia um arquivo (foto ou anexo sincronizado) como corpo da requisição; devolve o JSON da resposta. */
 async function enviarArquivo<T = unknown>(caminho: string, arquivo: Blob): Promise<T> {
   const token = lerToken();
+  const envio = arquivo.size > LIMITE_CORPO_DIRETO && (await envioDiretoDisponivel()) ? await subirDireto(arquivo) : null;
   let resposta: Response;
   try {
     resposta = await fetch(caminho, {
       method: 'PUT',
       headers: {
         'Content-Type': arquivo.type || 'application/octet-stream',
+        ...(envio ? { 'X-Envio': envio } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: arquivo,
+      body: envio ? undefined : arquivo,
     });
   } catch {
     throw new ErroApi(0, 'Sem conexão com o servidor.');

@@ -51,12 +51,24 @@ export interface Armazenamento {
   limparLixeira(antesDe: number): Promise<void>;
   /** Restos de gravações interrompidas (só no disco). */
   limparParciais(): Promise<void>;
+
+  // Envios: arquivos grandes que o aparelho sobe direto ao armazenamento (o
+  // corpo de uma requisição ao servidor passa de 4,5 MB no Vercel) e depois
+  // referencia por `X-Envio`. A `chave` é `<id da conta>/<uuid>`.
+  /** Conteúdo de um envio, ou `null` se não existe. */
+  lerEnvio(chave: string): Promise<Buffer | null>;
+  apagarEnvio(chave: string): Promise<void>;
+  /** Apaga os envios que chegaram antes de `antesDe` (ms) e não foram usados. */
+  limparEnvios(antesDe: number): Promise<void>;
 }
 
 // ---------------------------------------------------------------- disco
 
 export const PASTA_MIDIAS = process.env.MIDIAS_PASTA ?? join(dirname(ARQUIVO_BANCO), 'midias');
 export const PASTA_LIXEIRA = join(dirname(PASTA_MIDIAS), 'midias-excluidas');
+export const PASTA_ENVIOS = join(dirname(PASTA_MIDIAS), 'envios');
+/** Um arquivo por envio, direto na pasta: a barra da chave vira hífen. */
+const arquivoDoEnvio = (chave: string) => join(PASTA_ENVIOS, chave.replace('/', '-'));
 
 /**
  * Grava a entrada de diretório no disco. Sem isso, uma queda de energia logo
@@ -142,12 +154,27 @@ const noDisco: Armazenamento = {
       if (nome.endsWith('.parcial')) rmSync(join(PASTA_MIDIAS, nome), { force: true });
     }
   },
+  async lerEnvio(chave) {
+    const caminho = arquivoDoEnvio(chave);
+    return existsSync(caminho) ? readFileSync(caminho) : null;
+  },
+  async apagarEnvio(chave) {
+    rmSync(arquivoDoEnvio(chave), { force: true });
+  },
+  async limparEnvios(antesDe) {
+    if (!existsSync(PASTA_ENVIOS)) return;
+    for (const nome of readdirSync(PASTA_ENVIOS)) {
+      const caminho = join(PASTA_ENVIOS, nome);
+      if (statSync(caminho).mtimeMs < antesDe) rmSync(caminho, { force: true });
+    }
+  },
 };
 
 // ----------------------------------------------------------------- blob
 
 const PREFIXO = 'midias/';
 const PREFIXO_LIXEIRA = 'midias-excluidas/';
+const PREFIXO_ENVIOS = 'envios/';
 
 async function noBlob(): Promise<Armazenamento> {
   const blob = await import('@vercel/blob');
@@ -161,10 +188,16 @@ async function noBlob(): Promise<Armazenamento> {
       throw erro;
     }
   };
-  const abrir = async (uid: string): Promise<Aberto | null> => {
-    const r = await blob.get(PREFIXO + uid, { access: 'private', useCache: false });
+  const abrirCaminho = async (caminho: string): Promise<Aberto | null> => {
+    const r = await blob.get(caminho, { access: 'private', useCache: false });
     if (!r || r.statusCode !== 200) return null;
     return { tamanho: r.blob.size, stream: Readable.fromWeb(r.stream as import('node:stream/web').ReadableStream) };
+  };
+  const abrir = (uid: string) => abrirCaminho(PREFIXO + uid);
+  const juntar = async (aberto: Aberto): Promise<Buffer> => {
+    const partes: Buffer[] = [];
+    for await (const parte of aberto.stream) partes.push(Buffer.from(parte as Uint8Array));
+    return Buffer.concat(partes);
   };
   /** Percorre todas as páginas de uma listagem por prefixo. */
   const listarPrefixo = async (prefix: string) => {
@@ -185,10 +218,7 @@ async function noBlob(): Promise<Armazenamento> {
     tamanho,
     async ler(uid) {
       const aberto = await abrir(uid);
-      if (!aberto) return null;
-      const partes: Buffer[] = [];
-      for await (const parte of aberto.stream) partes.push(Buffer.from(parte as Uint8Array));
-      return Buffer.concat(partes);
+      return aberto ? juntar(aberto) : null;
     },
     abrir,
     async paraLixeira(uid) {
@@ -205,6 +235,17 @@ async function noBlob(): Promise<Armazenamento> {
     },
     async limparParciais() {
       // O Blob só publica o arquivo quando a gravação termina: não há parciais.
+    },
+    async lerEnvio(chave) {
+      const aberto = await abrirCaminho(PREFIXO_ENVIOS + chave);
+      return aberto ? juntar(aberto) : null;
+    },
+    async apagarEnvio(chave) {
+      await blob.del(PREFIXO_ENVIOS + chave);
+    },
+    async limparEnvios(antesDe) {
+      const velhos = (await listarPrefixo(PREFIXO_ENVIOS)).filter((b) => b.uploadedAt.getTime() < antesDe);
+      if (velhos.length) await blob.del(velhos.map((b) => b.url));
     },
   };
 }
