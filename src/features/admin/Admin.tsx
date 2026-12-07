@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { api, type ResumoAdmin } from '../../core/api/cliente';
+import type { ResumoAdmin } from '../../core/api/cliente';
+import { lerResumoAdmin } from '../../core/api/resumoAdmin';
 import { useSessao } from '../../core/api/SessaoContexto';
 import { Andamento } from '../paineis/Andamento';
 import { Aprovacoes } from './aprovacoes/Aprovacoes';
@@ -90,7 +91,7 @@ export function Admin() {
 
   const lerResumo = useCallback(async () => {
     try {
-      setResumo(await api.get<ResumoAdmin>('/api/admin/resumo'));
+      setResumo(await lerResumoAdmin());
     } catch (e) {
       if (sessaoAdminAcabou(e)) void sessaoVencida();
     }
