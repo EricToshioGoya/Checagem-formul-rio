@@ -1083,14 +1083,18 @@ export const rotas: Record<string, Manipulador> = {
     const linhas = contasDaPagina.length
       ? ((await banco
                   .prepare(
-                    `SELECT s.id, s.status, s.mensagem, s.criadoEm, s.decididoEm, s.expiraEm,
-                    p.id AS painelId, p.nome AS painelNome,
-                    u.id AS usuarioId, u.nome AS usuarioNome, u.email AS usuarioEmail,
-                    d.nome AS decididoPorNome, ${peso} AS peso
-               ${base}
-               ${onde ? 'AND' : 'WHERE'} s.usuarioId IN (${contasDaPagina.map(() => '?').join(', ')})
-              ORDER BY peso, CASE WHEN peso = 1 THEN s.expiraEm END,
-                       COALESCE(s.decididoEm, s.criadoEm) DESC`,
+                    // A ordem vai por fora: o Postgres não aceita o apelido `peso`
+                    // dentro de uma expressão do ORDER BY (o SQLite aceitava).
+                    `SELECT * FROM (
+                       SELECT s.id, s.status, s.mensagem, s.criadoEm, s.decididoEm, s.expiraEm,
+                              p.id AS painelId, p.nome AS painelNome,
+                              u.id AS usuarioId, u.nome AS usuarioNome, u.email AS usuarioEmail,
+                              d.nome AS decididoPorNome, ${peso} AS peso
+                         ${base}
+                         ${onde ? 'AND' : 'WHERE'} s.usuarioId IN (${contasDaPagina.map(() => '?').join(', ')})
+                     ) linhas
+              ORDER BY peso, CASE WHEN peso = 1 THEN expiraEm END,
+                       COALESCE(decididoEm, criadoEm) DESC`,
                   )
                   .all(agora, ...valores, ...contasDaPagina)) as Array<Record<string, unknown>>)
       : [];
