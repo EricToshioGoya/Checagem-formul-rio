@@ -6,6 +6,7 @@ import {
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { banco } from './banco.js';
+import { obterTipo } from './tiposChecklist.js';
 import {
   contarEtapasAtivas,
   formularioEmBranco,
@@ -120,9 +121,11 @@ export async function criarParaPainel(entrada: {
 }): Promise<EntradaCatalogo> {
   const tipo = entrada.tipo ?? TIPO_CHECKLIST_PADRAO;
   const id = await gerarId(entrada.painelSlug, tipo);
+  // O rótulo vem do banco: no Vercel o registro em memória pode estar vazio.
+  const rotulo = (await obterTipo(tipo))?.rotulo ?? infoDoTipo(tipo).rotulo;
   const definicao = formularioEmBranco({
     id,
-    nome: entrada.nome ?? `Checklist de ${infoDoTipo(tipo).rotulo} — ${entrada.painelNome}`,
+    nome: entrada.nome ?? `Checklist de ${rotulo} — ${entrada.painelNome}`,
     linhaProduto: entrada.painelNome,
     tipo,
   });

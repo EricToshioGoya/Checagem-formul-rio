@@ -667,7 +667,7 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
           WHERE v.usuarioId = ? AND v.estado <> 'recebendo'
             AND v.versao = (SELECT MAX(x.versao) FROM verificacoes x
                              WHERE x.projetoChave = v.projetoChave AND x.tipo = v.tipo)
-          ORDER BY v.enviadoEm DESC`,
+          ORDER BY v.enviadoEm DESC NULLS LAST`,
           )
           .all(eu.id)) as unknown as Linha[];
     const aprovada = banco.prepare(
@@ -701,7 +701,7 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
     const categoria: CategoriaEnvio = ctx.consulta.get('categoria') === 'certificado' ? 'certificado' : 'verificacao';
     const onde = `categoria = ? AND ${estado === 'todas' ? "estado <> 'recebendo'" : 'estado = ?'}`;
     const valores = estado === 'todas' ? [categoria] : [categoria, estado];
-    const ordem = estado === 'aguardando' ? 'enviadoEm ASC, id ASC' : 'COALESCE(decididoEm, enviadoEm) DESC, id DESC';
+    const ordem = estado === 'aguardando' ? 'enviadoEm ASC, id ASC' : 'COALESCE(decididoEm, enviadoEm) DESC NULLS LAST, id DESC';
     const total = Number(
       ((await banco.prepare(`SELECT COUNT(*) AS n FROM verificacoes WHERE ${onde}`).get(...valores)) as { n: number }).n,
     );

@@ -57,3 +57,18 @@ export function enderecoDoCliente(encaminhado: string | string[] | undefined, so
     .filter(Boolean);
   return lista[lista.length - CONFIAR_PROXY] ?? lista[0] ?? socket;
 }
+
+/**
+ * Data e hora como o usuário as lê, no fuso do Brasil (ou no de
+ * `FUSO_HORARIO`, nome IANA). Não segue `TZ`: o Vercel roda em UTC e define
+ * o fuso do processo por conta própria, e tudo sairia três horas adiantado.
+ */
+export function dataHoraLocal(em: number, opcoes: Intl.DateTimeFormatOptions): string {
+  const formato = (timeZone: string) => new Intl.DateTimeFormat('pt-BR', { ...opcoes, timeZone }).format(new Date(em));
+  try {
+    return formato(process.env.FUSO_HORARIO?.trim() || 'America/Sao_Paulo');
+  } catch {
+    // Nome de fuso inválido na variável: vale o padrão.
+    return formato('America/Sao_Paulo');
+  }
+}

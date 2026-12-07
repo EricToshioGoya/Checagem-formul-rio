@@ -554,6 +554,21 @@ describe('certificação devolvida por itens e aprovada com o certificado anexad
     assert.ok(baixado.bytes.equals(certificado));
   });
 
+  it('baixar marca como emitida; só a solicitação sem número pode ser excluída', async () => {
+    await montador.ok('POST', `/api/certificacoes/${certUid}/emissao`, {});
+    await montador.ok('POST', `/api/certificacoes/${certUid}/emissao`, {});
+    const { solicitacoes } = await montador.ok('GET', '/api/certificacoes');
+    assert.equal(solicitacoes[0].estado, 'emitida');
+    assert.equal((await montador.pedir('DELETE', `/api/certificacoes/${certUid}`)).status, 409);
+
+    // Rascunho que nunca recebeu número: some com as fotos dele.
+    const rascunho = novoUid();
+    const corpoRascunho = { ...corpo(0), midias: [] };
+    await montador.ok('PUT', `/api/certificacoes/${rascunho}`, corpoRascunho);
+    await montador.ok('DELETE', `/api/certificacoes/${rascunho}`);
+    assert.equal((await amb.sql('SELECT id FROM certificacoes WHERE uid = ?', rascunho)).length, 0);
+  });
+
   it('a busca encontra o certificado pelo número, e nada se perde ao excluir a conta', async () => {
     const { solicitacoes } = await montador.ok('GET', '/api/certificacoes');
     const numero = solicitacoes[0].numero as string;

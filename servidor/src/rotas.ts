@@ -24,7 +24,8 @@ import type { Signatario } from './paineis.js';
 import { deveNascerAdmin, promoverAdmin, quantosAdmins } from './admin.js';
 import { registrar, ultimasAlteracoes } from './auditoria.js';
 import { avisar } from './avisos.js';
-import { PASTA_APP } from './configuracao.js';
+import { violaUnicidade } from './bd.js';
+import { dataHoraLocal, PASTA_APP } from './configuracao.js';
 import { chaveTentativa, esperaRestante, limparFalhas, registrarFalha } from './limite.js';
 import { ErroHttp } from './erroHttp.js';
 import { moverParaLixeira, removerRegistrosDeMidias } from './midias.js';
@@ -189,7 +190,7 @@ function descreverValidade(expiraEm: number | null, agora: number): string {
   if (expiraEm === null) return 'sem prazo';
   const horas = Math.round((expiraEm - agora) / 3_600_000);
   if (horas >= 24 && horas % 24 === 0) return `por ${plural(horas / 24, 'dia', 'dias')}`;
-  const data = new Date(expiraEm).toLocaleString('pt-BR', {
+  const data = dataHoraLocal(expiraEm, {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -401,9 +402,10 @@ export async function listarPaineis(usuarioId: number, email: string): Promise<P
 type Manipulador = (ctx: Contexto) => unknown;
 
 /** Traduz a regra de negócio dos tipos de checklist em resposta 400. */
-function comErroDeTipo<T>(corpo: () => T): T {
+async function comErroDeTipo<T>(corpo: () => Promise<T>): Promise<T> {
+  // `await` aqui dentro: sem ele, a rejeição escapava do try e virava 500.
   try {
-    return corpo();
+    return await corpo();
   } catch (erro) {
     if (erro instanceof ErroTipo) throw new ErroHttp(400, erro.message);
     throw erro;
@@ -496,7 +498,7 @@ export const rotas: Record<string, Manipulador> = {
     } catch (erro) {
       // Outro processo no mesmo banco (o comando de socorro, um segundo
       // servidor) criou a conta entre a consulta acima e esta gravação.
-      if (erro instanceof Error && erro.message.includes('UNIQUE')) {
+      if (violaUnicidade(erro)) {
         throw new ErroHttp(409, 'Já existe conta com este e-mail. Entre com a sua senha.');
       }
       throw erro;

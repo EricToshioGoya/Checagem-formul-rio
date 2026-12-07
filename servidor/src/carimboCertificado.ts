@@ -7,6 +7,7 @@ import {
   rgb,
   type PDFFont,
 } from 'pdf-lib';
+import { dataHoraLocal } from './configuracao.js';
 
 /**
  * Carimbo do certificado: em todas as páginas do modelo, uma faixa no rodapé
@@ -41,14 +42,7 @@ function caber(texto: string, fonte: PDFFont, tamanho: number, largura: number):
 }
 
 function dataHora(em: number): string {
-  const formato = (timeZone: string) =>
-    new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(new Date(em));
-  try {
-    return formato(process.env.TZ || 'America/Sao_Paulo');
-  } catch {
-    // TZ no formato POSIX (ex.: ':/etc/localtime'), que o Intl não aceita.
-    return formato('America/Sao_Paulo');
-  }
+  return dataHoraLocal(em, { dateStyle: 'short', timeStyle: 'short' });
 }
 
 /**

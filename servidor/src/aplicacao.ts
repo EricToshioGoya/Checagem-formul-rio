@@ -2,6 +2,7 @@
 import './ambiente.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { sessaoDoToken, tokenDoCabecalho } from './auth.js';
+import { ErroParametro } from './bd.js';
 import { CONFIAR_PROXY, HTTPS_ATIVO, enderecoDoCliente } from './configuracao.js';
 import { POLITICA_SEGURANCA, servirArquivo } from './estaticos.js';
 import { abrirMidia } from './midias.js';
@@ -256,6 +257,10 @@ export async function atender(req: IncomingMessage, res: ServerResponse): Promis
       // `codigo` deixa a tela reagir ao motivo (ex.: conta sem papel de
       // administrador) sem depender do texto da mensagem.
       responder(req, res, erro.status, { erro: erro.message, codigo: erro.codigo });
+      return;
+    }
+    if (erro instanceof ErroParametro) {
+      responder(req, res, 400, { erro: 'Identificador inválido.' });
       return;
     }
     if (erro instanceof TypeError && erro.message.includes('Invalid URL')) {

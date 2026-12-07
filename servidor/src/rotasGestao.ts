@@ -9,6 +9,7 @@ import { uidValido } from './midias.js';
 import { lerPagina, padraoBusca } from './paginacao.js';
 import { verificarPublicacao } from './publicacao.js';
 import { ErroHttp, exigirAdmin, type Contexto } from './rotas.js';
+import { carregarTiposChecklist } from './tiposChecklist.js';
 
 /**
  * Gestão: contas (desativar e excluir), histórico, a tela Sistema (backup,
@@ -328,6 +329,8 @@ export const rotasGestao: Record<string, Manipulador> = {
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Projeto não encontrado.');
     const documento = JSON.parse(linha.documento) as DocumentoProjeto;
+    // Os rótulos dos tipos vêm do banco: esta instância pode não conhecê-los.
+    await carregarTiposChecklist();
     return {
       enviadoEm: Number(linha.enviadoEm),
       tags: await detalheDoDocumento(Number(linha.painelId), documento),
