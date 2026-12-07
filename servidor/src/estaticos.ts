@@ -45,6 +45,9 @@ export const POLITICA_SEGURANCA = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",
+  // Vídeos gravados na etapa (e os de apoio guardados no aparelho) tocam de
+  // um endereço `blob:`; sem esta linha vale o `default-src` e o vídeo não abre.
+  "media-src 'self' blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
   "worker-src 'self'",

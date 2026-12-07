@@ -25,8 +25,9 @@ function caminho(src: string): string {
 
 /**
  * Conteúdo de apoio da etapa: imagem, vídeo ou manual em PDF.
- * Arquivo ausente não quebra a tela — mostra o aviso e o caminho esperado,
- * o que também serve de guia para quem for recortar as imagens.
+ * Arquivo ausente não quebra a tela — mostra que ainda não foi cadastrado,
+ * onde a administração o envia e o caminho esperado (guia para quem for
+ * recortar as imagens).
  */
 export function ModalApoio({ etapa, onFechar }: Props) {
   const [falhas, setFalhas] = useState<Record<string, boolean>>({});
@@ -66,9 +67,12 @@ export function ModalApoio({ etapa, onFechar }: Props) {
                   </Aviso>
                 ) : falhou ? (
                   <Aviso>
-                    Arquivo de apoio ainda não disponível neste aparelho.
+                    O arquivo de apoio desta etapa ainda não foi cadastrado. A administração pode enviá-lo
+                    em Administração › Painéis e checklists, na etapa {codigoDe(etapa)}.
                     <br />
-                    Caminho esperado: <code className="break-all">{m.src}</code>
+                    <span className="text-sm">
+                      Arquivo esperado: <code className="break-all">{m.src}</code>
+                    </span>
                   </Aviso>
                 ) : m.tipo === 'imagem' ? (
                   <ImagemApoio
