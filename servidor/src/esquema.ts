@@ -80,6 +80,13 @@ CREATE TABLE IF NOT EXISTS solicitacoes (
   UNIQUE (painelId, usuarioId)
 );
 
+-- Freio de tentativas de login (e-mail + endereço): ver limite.ts.
+CREATE TABLE IF NOT EXISTS tentativas_login (
+  chave TEXT   PRIMARY KEY,
+  n     INTEGER NOT NULL,
+  ate   BIGINT NOT NULL
+);
+
 -- 'admin' é a sessão aberta pelo "Entrar como administrador".
 CREATE TABLE IF NOT EXISTS sessoes (
   token     TEXT   PRIMARY KEY,

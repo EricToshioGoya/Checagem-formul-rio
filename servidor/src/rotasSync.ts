@@ -1,15 +1,15 @@
-import { TAMANHO_MAXIMO_VIDEO } from '../../compartilhado/midias';
-import { uidProjetoLegado } from '../../compartilhado/projeto';
-import { banco, emTransacao } from './banco';
+import { TAMANHO_MAXIMO_VIDEO } from '../../compartilhado/midias.js';
+import { uidProjetoLegado } from '../../compartilhado/projeto.js';
+import { banco, emTransacao } from './banco.js';
 import {
   envioProjetoSchema,
   primeiroErro,
   tamanhoMaximoDe,
   type DocumentoProjeto,
-} from './esquemas';
-import { andamentoDoDocumento } from './andamento';
-import { existeMidia, gravarMidia, moverParaLixeira, uidValido } from './midias';
-import { ErroHttp, exigirAcessoAoPainel, exigirSessao, RespostaArquivo, type Contexto } from './rotas';
+} from './esquemas.js';
+import { andamentoDoDocumento } from './andamento.js';
+import { existeMidia, gravarMidia, moverParaLixeira, uidValido } from './midias.js';
+import { ErroHttp, exigirAcessoAoPainel, exigirSessao, RespostaArquivo, type Contexto } from './rotas.js';
 
 /**
  * Sincronização das checagens: cada montador manda para o servidor os projetos

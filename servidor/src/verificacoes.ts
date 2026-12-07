@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario';
-import { calcularProgresso, contarMidias, type MapaRespostas } from '../../compartilhado/progresso';
-import { infoDoTipo } from '../../compartilhado/tiposChecklist';
-import { andamentoDoDocumento } from './andamento';
-import { registrar } from './auditoria';
-import { avisar } from './avisos';
-import { banco, emTransacao, type Usuario } from './banco';
-import { gerarCertificadoDoModelo, novoCodigoCertificado } from './certificadosChecklist';
-import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos';
+import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario.js';
+import { calcularProgresso, contarMidias, type MapaRespostas } from '../../compartilhado/progresso.js';
+import { infoDoTipo } from '../../compartilhado/tiposChecklist.js';
+import { andamentoDoDocumento } from './andamento.js';
+import { registrar } from './auditoria.js';
+import { avisar } from './avisos.js';
+import { banco, emTransacao, type Usuario } from './banco.js';
+import { gerarCertificadoDoModelo, novoCodigoCertificado } from './certificadosChecklist.js';
+import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos.js';
 import {
   conclusaoVerificacaoSchema,
   decisaoVerificacaoSchema,
@@ -17,10 +17,10 @@ import {
   tamanhoMaximoDe,
   type DocumentoProjeto,
   type ItemNaoConforme,
-} from './esquemas';
-import { obterDefinicao, painelDoFormulario } from './formularios';
-import { existeMidia, gravarMidia, hashDe, hashEtamanhoDaMidia, uidValido } from './midias';
-import { lerPagina } from './paginacao';
+} from './esquemas.js';
+import { obterDefinicao, painelDoFormulario } from './formularios.js';
+import { existeMidia, gravarMidia, hashDe, hashEtamanhoDaMidia, uidValido } from './midias.js';
+import { lerPagina } from './paginacao.js';
 import {
   ErroHttp,
   RespostaArquivo,
@@ -28,8 +28,8 @@ import {
   exigirAdmin,
   exigirSessao,
   type Contexto,
-} from './rotas';
-import { obterTipo } from './tiposChecklist';
+} from './rotas.js';
+import { obterTipo } from './tiposChecklist.js';
 
 /**
  * Aprovação das verificações pela administração.

@@ -1,7 +1,7 @@
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import type { ServerResponse } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
-import { PASTA_APP } from './configuracao';
+import { PASTA_APP } from './configuracao.js';
 
 /**
  * Entrega do aplicativo compilado (`npm run build`) pelo próprio servidor.

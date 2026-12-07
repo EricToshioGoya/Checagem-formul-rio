@@ -1,6 +1,6 @@
-import { banco } from './banco';
-import { existeMidia, gravarMidia, uidValido } from './midias';
-import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas';
+import { banco } from './banco.js';
+import { existeMidia, gravarMidia, uidValido } from './midias.js';
+import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas.js';
 
 /**
  * Imagens, vídeos e PDFs de apoio das etapas: a administração envia ao montar o

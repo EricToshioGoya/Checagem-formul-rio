@@ -1,5 +1,5 @@
-import { bd, emTransacao } from './bd';
-import { PAINEIS } from './paineis';
+import { bd, emTransacao } from './bd.js';
+import { PAINEIS } from './paineis.js';
 
 /**
  * Base central do servidor de acesso: Postgres (Neon em produção, PGlite em

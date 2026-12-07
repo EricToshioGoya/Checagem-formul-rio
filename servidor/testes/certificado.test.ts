@@ -11,7 +11,7 @@ import {
   subirServidor,
   type Ambiente,
   type Cliente,
-} from './apoio';
+} from './apoio.js';
 
 /**
  * Checklist que contém certificado: o modelo em PDF enviado pela
@@ -335,7 +335,7 @@ describe('checklist que contém certificado', () => {
   });
 
   it('o carimbo aceita TZ no formato POSIX e página girada', async () => {
-    const { carimbarCertificado } = await import('../src/carimboCertificado');
+    const { carimbarCertificado } = await import('../src/carimboCertificado.js');
     const { degrees } = await import('pdf-lib');
     const d = await PDFDocument.create();
     d.addPage([595, 842]).setRotation(degrees(90));

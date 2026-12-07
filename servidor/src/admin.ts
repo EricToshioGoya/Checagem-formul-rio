@@ -1,5 +1,5 @@
-import { registrar } from './auditoria';
-import { banco, emTransacao, type Usuario } from './banco';
+import { registrar } from './auditoria.js';
+import { banco, emTransacao, type Usuario } from './banco.js';
 
 /**
  * Administração do lado do servidor.

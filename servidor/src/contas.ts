@@ -1,6 +1,6 @@
-import { banco, emTransacao, type Usuario } from './banco';
-import { anonimizar, registrar } from './auditoria';
-import { moverParaLixeira, removerRegistrosDeMidias } from './midias';
+import { banco, emTransacao, type Usuario } from './banco.js';
+import { anonimizar, registrar } from './auditoria.js';
+import { moverParaLixeira, removerRegistrosDeMidias } from './midias.js';
 
 /**
  * Desativar, reativar e excluir contas. Fica fora das rotas porque o comando

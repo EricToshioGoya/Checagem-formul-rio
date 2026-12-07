@@ -15,7 +15,7 @@ import {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { ARQUIVO_BANCO } from './banco';
+import { ARQUIVO_BANCO } from './banco.js';
 
 /**
  * Onde os arquivos (fotos, PDFs, certificados, modelos) são guardados. Um

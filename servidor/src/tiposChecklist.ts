@@ -5,8 +5,8 @@ import {
   TIPO_CHECKLIST_PADRAO,
   TIPOS_CHECKLIST,
   type TipoChecklistApi,
-} from '../../compartilhado/tiposChecklist';
-import { banco } from './banco';
+} from '../../compartilhado/tiposChecklist.js';
+import { banco } from './banco.js';
 
 /**
  * Tipos de checklist cadastrados: montagem e rotina de fábrica, mais os que a

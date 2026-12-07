@@ -1,14 +1,14 @@
-import { percentualDe } from '../../compartilhado/progresso';
-import { banco, statusEfetivo, type StatusSolicitacao, type Usuario } from './banco';
-import { registrar, type TipoAlvo } from './auditoria';
-import { avisar, processarFila, situacaoAvisos } from './avisos';
-import { desativarConta, excluirConta, paineisComoResponsavel, reativarConta } from './contas';
-import { detalheDoDocumento } from './andamento';
-import type { DocumentoProjeto } from './esquemas';
-import { uidValido } from './midias';
-import { lerPagina, padraoBusca } from './paginacao';
-import { verificarPublicacao } from './publicacao';
-import { ErroHttp, exigirAdmin, type Contexto } from './rotas';
+import { percentualDe } from '../../compartilhado/progresso.js';
+import { banco, statusEfetivo, type StatusSolicitacao, type Usuario } from './banco.js';
+import { registrar, type TipoAlvo } from './auditoria.js';
+import { avisar, processarFila, situacaoAvisos } from './avisos.js';
+import { desativarConta, excluirConta, paineisComoResponsavel, reativarConta } from './contas.js';
+import { detalheDoDocumento } from './andamento.js';
+import type { DocumentoProjeto } from './esquemas.js';
+import { uidValido } from './midias.js';
+import { lerPagina, padraoBusca } from './paginacao.js';
+import { verificarPublicacao } from './publicacao.js';
+import { ErroHttp, exigirAdmin, type Contexto } from './rotas.js';
 
 /**
  * Gestão: contas (desativar e excluir), histórico, a tela Sistema (backup,

@@ -1,9 +1,9 @@
-import './ambiente';
-import { promoverAdmin } from './admin';
-import { banco } from './banco';
-import { desativarConta, excluirConta } from './contas';
-import { emailSchema } from './esquemas';
-import { verificarPublicacao } from './publicacao';
+import './ambiente.js';
+import { promoverAdmin } from './admin.js';
+import { banco } from './banco.js';
+import { desativarConta, excluirConta } from './contas.js';
+import { emailSchema } from './esquemas.js';
+import { verificarPublicacao } from './publicacao.js';
 
 /**
  * Socorro e manutenção pela linha de comando, na máquina do servidor:

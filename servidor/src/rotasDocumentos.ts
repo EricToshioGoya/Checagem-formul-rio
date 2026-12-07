@@ -1,7 +1,7 @@
-import { banco } from './banco';
-import { paraBusca } from './documentos';
-import { lerPagina } from './paginacao';
-import { ErroHttp, exigirAdmin, type Contexto } from './rotas';
+import { banco } from './banco.js';
+import { paraBusca } from './documentos.js';
+import { lerPagina } from './paginacao.js';
+import { ErroHttp, exigirAdmin, type Contexto } from './rotas.js';
 
 /**
  * Busca de documentos na administração: os PDFs emitidos (com a situação do

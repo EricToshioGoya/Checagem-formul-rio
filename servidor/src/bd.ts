@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync } from 'node:fs';
-import { PGlite } from '@electric-sql/pglite';
-import { ESQUEMA } from './esquema';
+import { ESQUEMA } from './esquema.js';
 
 /**
  * Acesso ao Postgres, com a mesma forma que o servidor já usava
@@ -86,6 +85,8 @@ function limpar(params: unknown[]): Parametro[] {
 const inteiro = (v: string) => Number(v);
 
 async function abrirPglite(destino: string): Promise<Motor> {
+  // Só desenvolvimento e testes usam o PGlite: em produção ele nem é carregado.
+  const { PGlite } = await import('@electric-sql/pglite');
   const pasta = destino === 'memoria' || destino === '' ? undefined : destino;
   if (pasta) mkdirSync(pasta, { recursive: true });
   const db = new PGlite(pasta, { parsers: { 20: inteiro, 1700: inteiro } });

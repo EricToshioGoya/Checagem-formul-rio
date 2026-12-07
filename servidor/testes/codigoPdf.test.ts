@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { codigoPdfValido, gerarCodigoPdf, normalizarCodigoPdf, PADRAO_CODIGO_PDF } from '../../compartilhado/codigoPdf';
+import { codigoPdfValido, gerarCodigoPdf, normalizarCodigoPdf, PADRAO_CODIGO_PDF } from '../../compartilhado/codigoPdf.js';
 
 /** Gerador e validador do número de identificação dos PDFs (código compartilhado). */
 

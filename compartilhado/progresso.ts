@@ -1,5 +1,5 @@
-import type { DefinicaoFormulario, Etapa } from './formulario';
-import { ehMimeDeVideo } from './midias';
+import type { DefinicaoFormulario, Etapa } from './formulario.js';
+import { ehMimeDeVideo } from './midias.js';
 
 /**
  * Respostas e andamento de um checklist. Fica aqui, e não só no aplicativo,

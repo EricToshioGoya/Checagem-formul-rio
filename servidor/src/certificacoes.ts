@@ -1,20 +1,20 @@
 import { randomUUID } from 'node:crypto';
-import { codigoDe } from '../../compartilhado/formulario';
-import { calcularProgresso, contarMidias, idsPendentes, type MapaRespostas } from '../../compartilhado/progresso';
-import { registrar } from './auditoria';
-import { avisar } from './avisos';
-import { banco, emTransacao, type Usuario } from './banco';
-import { PREFIXO_CERTIFICADO } from './configuracao';
-import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos';
+import { codigoDe } from '../../compartilhado/formulario.js';
+import { calcularProgresso, contarMidias, idsPendentes, type MapaRespostas } from '../../compartilhado/progresso.js';
+import { registrar } from './auditoria.js';
+import { avisar } from './avisos.js';
+import { banco, emTransacao, type Usuario } from './banco.js';
+import { PREFIXO_CERTIFICADO } from './configuracao.js';
+import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos.js';
 import {
   devolucaoSchema,
   envioCertificacaoSchema,
   ID_CABECALHO,
   primeiroErro,
   type ItemNaoConforme,
-} from './esquemas';
-import { obterDefinicao, painelDoFormulario } from './formularios';
-import { existeMidia, gravarMidia, hashEtamanhoDaMidia, moverParaLixeira, uidValido } from './midias';
+} from './esquemas.js';
+import { obterDefinicao, painelDoFormulario } from './formularios.js';
+import { existeMidia, gravarMidia, hashEtamanhoDaMidia, moverParaLixeira, uidValido } from './midias.js';
 import {
   ErroHttp,
   RespostaArquivo,
@@ -23,7 +23,7 @@ import {
   exigirAdmin,
   exigirSessao,
   type Contexto,
-} from './rotas';
+} from './rotas.js';
 
 /**
  * Solicitações de certificação (checklists marcados com "Emite certificado").

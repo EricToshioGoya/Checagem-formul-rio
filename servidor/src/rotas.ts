@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { z } from 'zod';
-import { plural } from '../../compartilhado/plural';
+import { plural } from '../../compartilhado/plural.js';
 import {
   banco,
   emTransacao,
@@ -11,7 +11,7 @@ import {
   type StatusAcesso,
   type StatusSolicitacao,
   type Usuario,
-} from './banco';
+} from './banco.js';
 import {
   abrirSessao,
   conferirSenhaDaConta,
@@ -19,16 +19,16 @@ import {
   fecharSessao,
   fecharSessoesAdmin,
   type Perfil,
-} from './auth';
-import type { Signatario } from './paineis';
-import { deveNascerAdmin, promoverAdmin, quantosAdmins } from './admin';
-import { registrar, ultimasAlteracoes } from './auditoria';
-import { avisar } from './avisos';
-import { PASTA_APP } from './configuracao';
-import { chaveTentativa, esperaRestante, limparFalhas, registrarFalha } from './limite';
-import { ErroHttp } from './erroHttp';
-import { moverParaLixeira, removerRegistrosDeMidias } from './midias';
-import { lerPagina, padraoBusca } from './paginacao';
+} from './auth.js';
+import type { Signatario } from './paineis.js';
+import { deveNascerAdmin, promoverAdmin, quantosAdmins } from './admin.js';
+import { registrar, ultimasAlteracoes } from './auditoria.js';
+import { avisar } from './avisos.js';
+import { PASTA_APP } from './configuracao.js';
+import { chaveTentativa, esperaRestante, limparFalhas, registrarFalha } from './limite.js';
+import { ErroHttp } from './erroHttp.js';
+import { moverParaLixeira, removerRegistrosDeMidias } from './midias.js';
+import { lerPagina, padraoBusca } from './paginacao.js';
 import {
   cadastrarSchema,
   decisaoSchema,
@@ -44,7 +44,7 @@ import {
   tipoChecklistSchema,
   HORAS_MAXIMAS,
   type validadeSchema,
-} from './esquemas';
+} from './esquemas.js';
 import {
   criarParaPainel,
   definirAtivo,
@@ -53,7 +53,7 @@ import {
   listarEntradasPorPainelId,
   obterDefinicao,
   salvarDefinicao,
-} from './formularios';
+} from './formularios.js';
 import {
   criarTipo,
   ErroTipo,
@@ -62,7 +62,7 @@ import {
   listarTiposAdmin,
   obterTipo,
   renomearTipo,
-} from './tiposChecklist';
+} from './tiposChecklist.js';
 
 export { ErroHttp };
 
@@ -121,7 +121,7 @@ export function exigirAdmin(ctx: Contexto): Usuario {
  */
 async function autenticar(ctx: Contexto, email: string, senha: string): Promise<Usuario> {
   const chave = chaveTentativa(email, ctx.ip);
-  const espera = esperaRestante(chave);
+  const espera = await esperaRestante(chave);
   if (espera > 0) {
     const minutos = Math.ceil(espera / 60_000);
     throw new ErroHttp(
@@ -135,10 +135,10 @@ async function autenticar(ctx: Contexto, email: string, senha: string): Promise<
     | Usuario
     | undefined;
   if (!conferirSenhaDaConta(senha, usuario?.senha) || !usuario) {
-    registrarFalha(chave);
+    await registrarFalha(chave);
     throw new ErroHttp(401, 'E-mail ou senha incorretos.');
   }
-  limparFalhas(chave);
+  await limparFalhas(chave);
   // Só depois da senha certa: quem não sabe a senha não descobre que a conta
   // existe e está desativada.
   if (!usuario.ativo) {

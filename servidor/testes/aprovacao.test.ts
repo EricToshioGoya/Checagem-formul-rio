@@ -15,7 +15,7 @@ import {
   type Ambiente,
   type Cliente,
   type PainelDeTeste,
-} from './apoio';
+} from './apoio.js';
 
 /**
  * Fluxo de aprovação das verificações: envio do PDF do projeto com o retrato

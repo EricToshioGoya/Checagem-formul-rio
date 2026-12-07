@@ -1,9 +1,9 @@
-import { codigoPdfValido, gerarCodigoPdf, normalizarCodigoPdf } from '../../compartilhado/codigoPdf';
-import { banco, emTransacao } from './banco';
-import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos';
-import { gravarMidia, uidValido } from './midias';
-import { lerPagina } from './paginacao';
-import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas';
+import { codigoPdfValido, gerarCodigoPdf, normalizarCodigoPdf } from '../../compartilhado/codigoPdf.js';
+import { banco, emTransacao } from './banco.js';
+import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos.js';
+import { gravarMidia, uidValido } from './midias.js';
+import { lerPagina } from './paginacao.js';
+import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas.js';
 
 /**
  * Arquivo dos PDFs de checklist emitidos: a documentação que valida a

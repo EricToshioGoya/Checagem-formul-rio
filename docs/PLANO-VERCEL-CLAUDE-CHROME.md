@@ -34,7 +34,7 @@ Abra `https://github.com/EricToshioGoya/Checagem-formul-rio` e confirme:
 - [ ] A branch de publicação é `main`, **após** o merge da Pull Request #44 e das PRs seguintes da migração.
 - [ ] No `package.json`, o script `build` é `npm run validar-formularios && tsc -b && vite build`.
 
-**Se `vercel.json` ou `api/` não existirem na branch:** o deploy publicaria só o front-end, sem API (o login não funcionaria). **Pare e avise o usuário.** As Fases 1 e 2 (criar banco e Blob) podem ser feitas mesmo assim, mas **não faça o deploy de produção** (Fase 5).
+**Se `vercel.json` ou `api/` não existirem na branch:** o deploy publicaria só o front-end, sem API (o login não funcionaria). **Pare e avise o usuário.** As Fases 1 a 3 (criar projeto, banco e Blob) e a Fase 4 (variáveis) podem ser feitas mesmo assim, mas **não faça o deploy de produção** (Fase 5).
 
 Anote o **e-mail do administrador** que o usuário informar (`<EMAIL_ADMIN>`). Sem ele, pare e pergunte.
 

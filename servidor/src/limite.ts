@@ -1,3 +1,5 @@
+import { banco } from './banco.js';
+
 /**
  * Freio contra adivinhação de senha: depois de 5 erros para o mesmo e-mail,
  * vindos do mesmo endereço, novas tentativas esperam 15 minutos.
@@ -5,45 +7,49 @@
  * Por e-mail e endereço juntos, e não só por e-mail, para que alguém de fora
  * não consiga trancar a conta de outra pessoa errando a senha de propósito.
  *
- * Fica em memória: reiniciar o servidor zera a contagem. O objetivo é tornar
- * o chute em massa lento demais para valer a pena, não registrar o ataque.
+ * A contagem fica no banco: no Vercel cada requisição pode cair numa instância
+ * diferente, e um contador em memória não seguraria ninguém.
  */
 
 const MAX_FALHAS = 5;
 const JANELA_MS = 15 * 60 * 1000;
-
-const falhas = new Map<string, { n: number; ate: number }>();
 
 export function chaveTentativa(email: string, ip: string): string {
   return `${email}|${ip}`;
 }
 
 /** Quanto falta para poder tentar de novo; zero é liberado. */
-export function esperaRestante(chave: string): number {
-  const f = falhas.get(chave);
+export async function esperaRestante(chave: string): Promise<number> {
+  const f = (await banco.prepare('SELECT n, ate FROM tentativas_login WHERE chave = ?').get(chave)) as
+    | { n: number; ate: number }
+    | undefined;
   if (!f) return 0;
-  const resta = f.ate - Date.now();
+  const resta = Number(f.ate) - Date.now();
   if (resta <= 0) {
-    falhas.delete(chave);
+    await limparFalhas(chave);
     return 0;
   }
-  return f.n >= MAX_FALHAS ? resta : 0;
+  return Number(f.n) >= MAX_FALHAS ? resta : 0;
 }
 
-export function registrarFalha(chave: string): void {
+export async function registrarFalha(chave: string): Promise<void> {
   const agora = Date.now();
-  const f = falhas.get(chave);
   // Erros espaçados não se acumulam para sempre: a janela recomeça.
-  if (!f || f.ate < agora) falhas.set(chave, { n: 1, ate: agora + JANELA_MS });
-  else falhas.set(chave, { n: f.n + 1, ate: agora + JANELA_MS });
+  await banco
+    .prepare(
+      `INSERT INTO tentativas_login (chave, n, ate) VALUES (?, 1, ?)
+       ON CONFLICT (chave) DO UPDATE SET
+         n = CASE WHEN tentativas_login.ate < ? THEN 1 ELSE tentativas_login.n + 1 END,
+         ate = excluded.ate`,
+    )
+    .run(chave, agora + JANELA_MS, agora);
 }
 
-export function limparFalhas(chave: string): void {
-  falhas.delete(chave);
+export async function limparFalhas(chave: string): Promise<void> {
+  await banco.prepare('DELETE FROM tentativas_login WHERE chave = ?').run(chave);
 }
 
-/** Chamado a cada hora, junto da limpeza de sessões. */
-export function limparTentativasVencidas(): void {
-  const agora = Date.now();
-  for (const [chave, f] of falhas) if (f.ate < agora) falhas.delete(chave);
+/** Chamado na faxina periódica. */
+export async function limparTentativasVencidas(): Promise<void> {
+  await banco.prepare('DELETE FROM tentativas_login WHERE ate < ?').run(Date.now());
 }

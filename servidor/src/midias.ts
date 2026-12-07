@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { banco } from './banco';
-import { armazenamento } from './armazenamento';
-import { ErroHttp } from './erroHttp';
+import { banco } from './banco.js';
+import { armazenamento } from './armazenamento.js';
+import { ErroHttp } from './erroHttp.js';
 
 /**
  * Fotos e anexos sincronizados ficam fora do banco, um arquivo por mídia, com

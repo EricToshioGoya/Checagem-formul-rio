@@ -1,4 +1,4 @@
-import { banco, type Usuario } from './banco';
+import { banco, type Usuario } from './banco.js';
 
 /**
  * Histórico da administração: quem fez o quê, e quando.

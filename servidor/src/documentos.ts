@@ -1,6 +1,6 @@
-import { banco } from './banco';
-import { hashDe, tamanhoMidia } from './midias';
-import { ErroHttp } from './rotas';
+import { banco } from './banco.js';
+import { hashDe, tamanhoMidia } from './midias.js';
+import { ErroHttp } from './rotas.js';
 
 /**
  * Regras comuns aos documentos guardados (PDFs, certificados e fotos citadas

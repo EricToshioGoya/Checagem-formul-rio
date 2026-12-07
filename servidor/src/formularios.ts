@@ -2,17 +2,17 @@ import {
   infoDoTipo,
   TIPO_CHECKLIST_PADRAO,
   type TipoChecklist,
-} from '../../compartilhado/tiposChecklist';
+} from '../../compartilhado/tiposChecklist.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { banco } from './banco';
+import { banco } from './banco.js';
 import {
   contarEtapasAtivas,
   formularioEmBranco,
   validarDefinicao,
   type DefinicaoFormulario,
   type EntradaCatalogo,
-} from '../../compartilhado/formulario';
+} from '../../compartilhado/formulario.js';
 
 /**
  * Checklists, guardados no servidor e pertencentes a um painel.

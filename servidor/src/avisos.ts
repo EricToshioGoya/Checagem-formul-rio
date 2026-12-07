@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { hostname } from 'node:os';
 import tls from 'node:tls';
-import { banco } from './banco';
-import { URL_PUBLICA } from './configuracao';
+import { waitUntil } from '@vercel/functions';
+import { banco } from './banco.js';
+import { URL_PUBLICA } from './configuracao.js';
 
 /**
  * Avisos de pedidos novos — de acesso a painel e para ser administrador —
@@ -104,6 +105,13 @@ let temporizador: NodeJS.Timeout | undefined;
 
 /** Pede uma passada na fila logo depois da resposta atual sair. */
 export function agendarEnvio(atrasoMs = 50): void {
+  // No Vercel a função congela quando a resposta sai e um temporizador nunca
+  // dispararia: `waitUntil` a mantém viva até a fila ser processada. O que
+  // falhar é tentado de novo pelo cron diário.
+  if (process.env.VERCEL) {
+    waitUntil(processarFila().catch((erro) => console.error('Falha ao enviar avisos', erro)));
+    return;
+  }
   clearTimeout(temporizador);
   temporizador = setTimeout(() => void processarFila(), atrasoMs);
   temporizador.unref();

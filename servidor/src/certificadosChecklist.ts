@@ -1,10 +1,10 @@
 import { randomInt } from 'node:crypto';
 import { PDFDocument } from 'pdf-lib';
-import { carimbarCertificado, type DadosCarimbo } from './carimboCertificado';
-import { banco } from './banco';
-import { documentoGuardado, conferirHashRecebido } from './documentos';
-import { gravarMidia, lerMidia, uidValido } from './midias';
-import { ErroHttp, RespostaArquivo, exigirAdmin, exigirSessao, type Contexto } from './rotas';
+import { carimbarCertificado, type DadosCarimbo } from './carimboCertificado.js';
+import { banco } from './banco.js';
+import { documentoGuardado, conferirHashRecebido } from './documentos.js';
+import { gravarMidia, lerMidia, uidValido } from './midias.js';
+import { ErroHttp, RespostaArquivo, exigirAdmin, exigirSessao, type Contexto } from './rotas.js';
 
 /**
  * Certificado do checklist que "contém certificado".

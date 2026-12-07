@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
-import { banco, type Usuario } from './banco';
+import { banco, type Usuario } from './banco.js';
 
 /** Como a sessão foi aberta: pelo login de montador ou pelo de administrador. */
 export type Perfil = 'montador' | 'admin';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
-import { codigoPdfValido, gerarCodigoPdf } from '../../compartilhado/codigoPdf';
-import { entrarComoAdmin, novoMontador, novoUid, pdfFalso, sha256, subirServidor, type Ambiente, type Cliente } from './apoio';
+import { codigoPdfValido, gerarCodigoPdf } from '../../compartilhado/codigoPdf.js';
+import { entrarComoAdmin, novoMontador, novoUid, pdfFalso, sha256, subirServidor, type Ambiente, type Cliente } from './apoio.js';
 
 /**
  * Número de identificação de cada PDF arquivado: o aparelho o manda no envio, o

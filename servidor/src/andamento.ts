@@ -4,11 +4,11 @@ import {
   etapaVisivel,
   checklistsDaTag,
   type MapaRespostas,
-} from '../../compartilhado/progresso';
-import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario';
-import { infoDoTipo } from '../../compartilhado/tiposChecklist';
-import type { DocumentoProjeto } from './esquemas';
-import { listarEntradasPorPainelId, obterDefinicao } from './formularios';
+} from '../../compartilhado/progresso.js';
+import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario.js';
+import { infoDoTipo } from '../../compartilhado/tiposChecklist.js';
+import type { DocumentoProjeto } from './esquemas.js';
+import { listarEntradasPorPainelId, obterDefinicao } from './formularios.js';
 
 /**
  * Andamento de um projeto sincronizado, etapa por etapa. Usa a mesma regra do
