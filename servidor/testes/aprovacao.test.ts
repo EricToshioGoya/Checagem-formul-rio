@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { after, before, describe, it } from 'node:test';
 import {
   entrarComoAdmin,
@@ -16,7 +15,7 @@ import {
   type Ambiente,
   type Cliente,
   type PainelDeTeste,
-} from './apoio';
+} from './apoio.js';
 
 /**
  * Fluxo de aprovação das verificações: envio do PDF do projeto com o retrato
@@ -370,21 +369,16 @@ describe('aprovação das verificações', () => {
     assert.equal(nada.total, 0);
   });
 
-  it('o banco recusa apagar ou alterar documentos e decisões', () => {
-    const db = new DatabaseSync(join(amb.dados, 'acesso.db'));
-    try {
-      assert.throws(() => db.exec('DELETE FROM pdfs_emitidos'), /não pode ser apagado/);
-      assert.throws(() => db.exec('DELETE FROM verificacoes'), /não pode ser apagado/);
-      assert.throws(() => db.exec('DELETE FROM midias_protegidas'), /não pode ser apagada/);
-      assert.throws(() => db.exec("UPDATE pdfs_emitidos SET sha256 = 'x'"), /não pode ser alterado/);
-      assert.throws(
-        () => db.exec("UPDATE verificacoes SET estado = 'aguardando' WHERE estado = 'aprovada'"),
-        /definitiva/,
-      );
-      assert.throws(() => db.exec("UPDATE verificacoes SET documento = '{}'"), /não pode ser alterada/);
-    } finally {
-      db.close();
-    }
+  it('o banco recusa apagar ou alterar documentos e decisões', async () => {
+    await assert.rejects(() => amb.sql('DELETE FROM pdfs_emitidos'), /não pode ser apagado/);
+    await assert.rejects(() => amb.sql('DELETE FROM verificacoes'), /não pode ser apagado/);
+    await assert.rejects(() => amb.sql('DELETE FROM midias_protegidas'), /não pode ser apagada/);
+    await assert.rejects(() => amb.sql("UPDATE pdfs_emitidos SET sha256 = 'x'"), /não pode ser alterado/);
+    await assert.rejects(
+      () => amb.sql("UPDATE verificacoes SET estado = 'aguardando' WHERE estado = 'aprovada'"),
+      /definitiva/,
+    );
+    await assert.rejects(() => amb.sql("UPDATE verificacoes SET documento = '{}'"), /não pode ser alterada/);
   });
 
   it('excluir a conta do montador não leva nenhum documento', async () => {
@@ -567,15 +561,11 @@ describe('certificação devolvida por itens e aprovada com o certificado anexad
     assert.equal(busca.total, 2);
     assert.equal(busca.documentos[0].numero, numero);
 
-    const db = new DatabaseSync(join(amb.dados, 'acesso.db'));
-    try {
-      const protegida = db
-        .prepare("SELECT situacao FROM midias_protegidas WHERE origem = 'certificacao' AND uid = ?")
-        .get(fotoC) as { situacao: string };
-      assert.equal(protegida.situacao, 'recebida');
-    } finally {
-      db.close();
-    }
+    const [protegida] = await amb.sql(
+      "SELECT situacao FROM midias_protegidas WHERE origem = 'certificacao' AND uid = ?",
+      fotoC,
+    );
+    assert.equal(protegida.situacao, 'recebida');
 
     await admin.ok('DELETE', `/api/admin/contas/${montador.usuario!.id}`);
     const { certificados } = await admin.ok('GET', '/api/admin/certificados');
@@ -584,167 +574,5 @@ describe('certificação devolvida por itens e aprovada com o certificado anexad
     const arquivo = await admin.baixar(`/api/admin/certificados/${busca.documentos[1].uid}/arquivo`);
     assert.equal(arquivo.status, 200);
     assert.ok(existsSync(join(amb.dados, 'midias', fotoC)), 'a foto da certificação aprovada fica');
-  });
-});
-
-describe('backup externo e integridade dos documentos', () => {
-  let amb: Ambiente;
-  let admin: Cliente;
-  let montador: Cliente;
-  const conteudo = pdfFalso('documento de garantia');
-  let uid = '';
-
-  before(async () => {
-    amb = await subirServidor();
-    admin = await entrarComoAdmin(amb.url);
-    montador = await novoMontador(amb.url, admin, 'dani@parceiro.local');
-    uid = await enviarPdf(montador, 'sen-plus', conteudo);
-  });
-
-  after(async () => {
-    await amb?.encerrar();
-  });
-
-  it('copia o documento para a pasta de backup e para o destino externo', async () => {
-    await admin.ok('POST', '/api/admin/sistema/backup', {});
-    assert.ok(readFileSync(join(amb.dados, 'backups', 'midias', uid)).equals(conteudo));
-    assert.ok(readFileSync(join(amb.destino, 'midias', uid)).equals(conteudo));
-    const { armazenamento } = await admin.ok('GET', '/api/admin/sistema');
-    const destino = armazenamento.destinos.find((d: { externo: boolean }) => d.externo);
-    assert.ok(destino.ultimoSucesso);
-  });
-
-  it('a verificação repara o documento corrompido e a cópia estragada', async () => {
-    const { writeFileSync } = await import('node:fs');
-    writeFileSync(join(amb.dados, 'midias', uid), 'bits trocados');
-    writeFileSync(join(amb.destino, 'midias', uid), 'cópia estragada');
-    const { verificacao } = await admin.ok('POST', '/api/admin/sistema/verificacao', {});
-    assert.equal(verificacao.ok, true);
-    assert.ok(verificacao.reparados >= 2, JSON.stringify(verificacao));
-    assert.ok(readFileSync(join(amb.dados, 'midias', uid)).equals(conteudo));
-    assert.ok(readFileSync(join(amb.destino, 'midias', uid)).equals(conteudo));
-  });
-
-  it('um documento que sumiu do disco volta do backup ao ser lido', async () => {
-    const { rmSync } = await import('node:fs');
-    rmSync(join(amb.dados, 'midias', uid));
-    const r = await admin.baixar(`/api/admin/pdfs/${uid}/arquivo`);
-    assert.equal(r.status, 200);
-    assert.ok(r.bytes.equals(conteudo));
-  });
-
-  it('sem cópia íntegra em lugar nenhum, a verificação acusa', async () => {
-    const { writeFileSync } = await import('node:fs');
-    for (const pasta of [join(amb.dados, 'midias'), join(amb.dados, 'backups', 'midias'), join(amb.destino, 'midias')]) {
-      writeFileSync(join(pasta, uid), 'tudo estragado');
-    }
-    const { verificacao, armazenamento } = await admin.ok('POST', '/api/admin/sistema/verificacao', {});
-    assert.equal(verificacao.ok, false);
-    assert.equal(verificacao.semReparo, 1);
-    assert.ok(armazenamento.alertas.some((a: { nivel: string }) => a.nivel === 'erro'));
-    const busca = await admin.ok('GET', '/api/admin/documentos');
-    assert.equal(busca.documentos[0].integridade.situacao, 'corrompido');
-  });
-});
-
-describe('espelho do backup', () => {
-  it('sem a pasta das mídias, nada sai do espelho; foto registrada que sumiu continua lá', async () => {
-    const amb = await subirServidor();
-    try {
-      const { renameSync, rmSync, writeFileSync, mkdirSync } = await import('node:fs');
-      const admin = await entrarComoAdmin(amb.url);
-      const montador = await novoMontador(amb.url, admin, 'fabi@parceiro.local');
-      const uid = await enviarPdf(montador, 'sen-plus', pdfFalso('guardado'));
-      // Arquivo sem registro nenhum, copiado para o espelho.
-      const avulso = novoUid();
-      writeFileSync(join(amb.dados, 'midias', avulso), 'sem registro');
-      await admin.ok('POST', '/api/admin/sistema/backup', {});
-      const espelho = join(amb.destino, 'midias');
-      assert.ok(existsSync(join(espelho, uid)) && existsSync(join(espelho, avulso)));
-
-      // Disco das mídias fora do ar: o backup não poda nada.
-      renameSync(join(amb.dados, 'midias'), join(amb.dados, 'midias-fora'));
-      rmSync(join(amb.dados, 'midias-excluidas'), { recursive: true, force: true });
-      // O backup manual leva a hora no nome: um por segundo.
-      await new Promise((r) => setTimeout(r, 1100));
-      await admin.ok('POST', '/api/admin/sistema/backup', {});
-      assert.ok(existsSync(join(espelho, avulso)), 'o espelho não perde nada com a pasta fora do ar');
-      const { armazenamento } = await admin.ok('GET', '/api/admin/sistema');
-      assert.ok(armazenamento.alertas.some((a: { nivel: string }) => a.nivel === 'erro'));
-
-      // De volta, vazia: o que tem registro fica; o avulso, que saiu de vez, sai.
-      mkdirSync(join(amb.dados, 'midias'));
-      await new Promise((r) => setTimeout(r, 1100));
-      await admin.ok('POST', '/api/admin/sistema/backup', {});
-      assert.ok(existsSync(join(espelho, uid)), 'documento continua no espelho');
-      assert.ok(!existsSync(join(espelho, avulso)));
-    } finally {
-      await amb.encerrar();
-    }
-  });
-});
-
-describe('encerramento do servidor', () => {
-  it('o backup que esperava o atraso roda antes de o servidor sair', async () => {
-    // Atraso longo: sem o encerramento, a cópia só sairia daqui a dez minutos.
-    const amb = await subirServidor({ BACKUP_ATRASO_MS: '600000' });
-    try {
-      const admin = await entrarComoAdmin(amb.url);
-      const montador = await novoMontador(amb.url, admin, 'eva@parceiro.local');
-      const conteudo = pdfFalso('chegou antes de desligar');
-      const uid = await enviarPdf(montador, 'sen-plus', conteudo);
-      assert.ok(!existsSync(join(amb.destino, 'midias', uid)), 'ainda não copiado');
-      await amb.parar();
-      assert.ok(readFileSync(join(amb.destino, 'midias', uid)).equals(conteudo));
-      assert.ok(readFileSync(join(amb.dados, 'backups', 'midias', uid)).equals(conteudo));
-    } finally {
-      await amb.encerrar();
-    }
-  });
-});
-
-describe('alertas de backup e migração do registro de certificados', () => {
-  it('sem destino externo, a tela Sistema alerta', async () => {
-    const amb = await subirServidor({ BACKUP_DESTINOS: '' });
-    try {
-      const admin = await entrarComoAdmin(amb.url);
-      const { armazenamento } = await admin.ok('GET', '/api/admin/sistema');
-      assert.ok(
-        armazenamento.alertas.some((a: { nivel: string; mensagem: string }) => a.nivel === 'erro' && /fora do disco/.test(a.mensagem)),
-      );
-    } finally {
-      await amb.encerrar();
-    }
-  });
-
-  it('um banco antigo perde a cascata que apagava o registro do certificado', async () => {
-    const { mkdtempSync, mkdirSync } = await import('node:fs');
-    const { tmpdir } = await import('node:os');
-    const pasta = mkdtempSync(join(tmpdir(), 'verificacao-legado-'));
-    mkdirSync(join(pasta, 'dados'));
-    // Só a tabela do formato antigo: o resto o servidor cria ao subir.
-    const antigo = new DatabaseSync(join(pasta, 'dados', 'acesso.db'), { enableForeignKeyConstraints: false });
-    antigo.exec(`CREATE TABLE certificados (
-      numero TEXT PRIMARY KEY,
-      certificacaoId INTEGER NOT NULL REFERENCES certificacoes(id) ON DELETE CASCADE,
-      painelSlug TEXT NOT NULL, nomePainel TEXT NOT NULL, projeto TEXT NOT NULL, tagPainel TEXT NOT NULL,
-      clienteFinal TEXT NOT NULL, montador TEXT NOT NULL, correnteNominal TEXT NOT NULL,
-      correnteCurtoCircuito TEXT NOT NULL, responsavel TEXT NOT NULL, emitidoEm INTEGER NOT NULL)`);
-    antigo.exec(`INSERT INTO certificados VALUES ('0001', 7, 'safr', 'SAFR', 'P', 'T', 'C', 'M', '1', '2', 'R', 1)`);
-    antigo.close();
-
-    const amb = await subirServidor({ BANCO: join(pasta, 'dados', 'acesso.db') });
-    try {
-      const db = new DatabaseSync(join(pasta, 'dados', 'acesso.db'));
-      const { sql } = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'certificados'").get() as { sql: string };
-      const linha = db.prepare("SELECT numero FROM certificados WHERE numero = '0001'").get();
-      db.close();
-      assert.doesNotMatch(sql, /CASCADE/);
-      assert.ok(linha, 'as linhas antigas foram preservadas');
-    } finally {
-      await amb.encerrar();
-      const { rmSync } = await import('node:fs');
-      rmSync(pasta, { recursive: true, force: true });
-    }
   });
 });

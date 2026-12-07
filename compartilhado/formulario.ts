@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { TipoChecklist } from './tiposChecklist';
+import type { TipoChecklist } from './tiposChecklist.js';
 
 /**
  * Contrato do formulário, compartilhado entre o cliente e o servidor.

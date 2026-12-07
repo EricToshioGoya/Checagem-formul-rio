@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { z } from 'zod';
-import { plural } from '../../compartilhado/plural';
+import { plural } from '../../compartilhado/plural.js';
 import {
   banco,
   emTransacao,
@@ -11,7 +11,7 @@ import {
   type StatusAcesso,
   type StatusSolicitacao,
   type Usuario,
-} from './banco';
+} from './banco.js';
 import {
   abrirSessao,
   conferirSenhaDaConta,
@@ -19,16 +19,16 @@ import {
   fecharSessao,
   fecharSessoesAdmin,
   type Perfil,
-} from './auth';
-import type { Signatario } from './paineis';
-import { deveNascerAdmin, promoverAdmin, quantosAdmins } from './admin';
-import { registrar, ultimasAlteracoes } from './auditoria';
-import { avisar } from './avisos';
-import { PASTA_APP } from './configuracao';
-import { chaveTentativa, esperaRestante, limparFalhas, registrarFalha } from './limite';
-import { ErroHttp } from './erroHttp';
-import { moverParaLixeira, removerRegistrosDeMidias } from './midias';
-import { lerPagina, padraoBusca } from './paginacao';
+} from './auth.js';
+import type { Signatario } from './paineis.js';
+import { deveNascerAdmin, promoverAdmin, quantosAdmins } from './admin.js';
+import { registrar, ultimasAlteracoes } from './auditoria.js';
+import { avisar } from './avisos.js';
+import { PASTA_APP } from './configuracao.js';
+import { chaveTentativa, esperaRestante, limparFalhas, registrarFalha } from './limite.js';
+import { ErroHttp } from './erroHttp.js';
+import { moverParaLixeira, removerRegistrosDeMidias } from './midias.js';
+import { lerPagina, padraoBusca } from './paginacao.js';
 import {
   cadastrarSchema,
   decisaoSchema,
@@ -44,7 +44,7 @@ import {
   tipoChecklistSchema,
   HORAS_MAXIMAS,
   type validadeSchema,
-} from './esquemas';
+} from './esquemas.js';
 import {
   criarParaPainel,
   definirAtivo,
@@ -53,7 +53,7 @@ import {
   listarEntradasPorPainelId,
   obterDefinicao,
   salvarDefinicao,
-} from './formularios';
+} from './formularios.js';
 import {
   criarTipo,
   ErroTipo,
@@ -62,7 +62,7 @@ import {
   listarTiposAdmin,
   obterTipo,
   renomearTipo,
-} from './tiposChecklist';
+} from './tiposChecklist.js';
 
 export { ErroHttp };
 
@@ -83,10 +83,10 @@ export interface Contexto {
   consulta: URLSearchParams;
 }
 
-/** Resposta que é um arquivo em disco, e não JSON: o servidor o transmite. */
+/** Resposta que é um arquivo do armazenamento, e não JSON: o servidor o transmite. */
 export class RespostaArquivo {
   constructor(
-    readonly caminho: string,
+    readonly uid: string,
     readonly mime: string,
   ) {}
 }
@@ -119,9 +119,9 @@ export function exigirAdmin(ctx: Contexto): Usuario {
  * e-mail inexistente e senha errada: responder "não existe conta" entrega a
  * lista de quem trabalha no cliente.
  */
-function autenticar(ctx: Contexto, email: string, senha: string): Usuario {
+async function autenticar(ctx: Contexto, email: string, senha: string): Promise<Usuario> {
   const chave = chaveTentativa(email, ctx.ip);
-  const espera = esperaRestante(chave);
+  const espera = await esperaRestante(chave);
   if (espera > 0) {
     const minutos = Math.ceil(espera / 60_000);
     throw new ErroHttp(
@@ -131,14 +131,14 @@ function autenticar(ctx: Contexto, email: string, senha: string): Usuario {
     );
   }
 
-  const usuario = banco.prepare('SELECT * FROM usuarios WHERE email = ?').get(email) as
+  const usuario = (await banco.prepare('SELECT * FROM usuarios WHERE email = ?').get(email)) as
     | Usuario
     | undefined;
   if (!conferirSenhaDaConta(senha, usuario?.senha) || !usuario) {
-    registrarFalha(chave);
+    await registrarFalha(chave);
     throw new ErroHttp(401, 'E-mail ou senha incorretos.');
   }
-  limparFalhas(chave);
+  await limparFalhas(chave);
   // Só depois da senha certa: quem não sabe a senha não descobre que a conta
   // existe e está desativada.
   if (!usuario.ativo) {
@@ -151,34 +151,34 @@ function autenticar(ctx: Contexto, email: string, senha: string): Usuario {
   return usuario;
 }
 
-function avisarPedidoAdmin(nome: string, email: string): void {
-  avisar({
-    assunto: `Pedido para ser administrador: ${nome}`,
-    texto: `${nome} (${email}) criou conta e pediu para ser administrador do sistema de verificação de montagem. Confira se o e-mail é mesmo dessa pessoa antes de aprovar.`,
-    emails: emailsDosAdmins(),
-    rota: '#/admin?aba=administradores',
-  });
+async function avisarPedidoAdmin(nome: string, email: string): Promise<void> {
+  await avisar({
+        assunto: `Pedido para ser administrador: ${nome}`,
+        texto: `${nome} (${email}) criou conta e pediu para ser administrador do sistema de verificação de montagem. Confira se o e-mail é mesmo dessa pessoa antes de aprovar.`,
+        emails: await emailsDosAdmins(),
+        rota: '#/admin?aba=administradores',
+      });
 }
 
 /** Acesso com prazo dentro desta janela conta como "vencendo". */
 const JANELA_VENCENDO_MS = 48 * 3_600_000;
 
-export function nomeDoPainel(id: number): string {
-  return (banco.prepare('SELECT nome FROM paineis WHERE id = ?').get(id) as { nome: string } | undefined)?.nome ?? `painel #${id}`;
+export async function nomeDoPainel(id: number): Promise<string> {
+  return ((await banco.prepare('SELECT nome FROM paineis WHERE id = ?').get(id)) as { nome: string } | undefined)?.nome ?? `painel #${id}`;
 }
 
 /** "Nome (e-mail)" de uma conta, para o histórico. */
-function nomeDaConta(id: number): string {
-  const conta = banco.prepare('SELECT nome, email FROM usuarios WHERE id = ?').get(id) as
+async function nomeDaConta(id: number): Promise<string> {
+  const conta = (await banco.prepare('SELECT nome, email FROM usuarios WHERE id = ?').get(id)) as
     | { nome: string; email: string }
     | undefined;
   return conta ? `${conta.nome} (${conta.email})` : `conta #${id}`;
 }
 
 /** E-mails dos administradores ativos, para os avisos de pedido novo. */
-export function emailsDosAdmins(): string[] {
+export async function emailsDosAdmins(): Promise<string[]> {
   return (
-    banco.prepare("SELECT email FROM usuarios WHERE papel = 'admin' AND ativo = 1").all() as Array<{
+    (await banco.prepare("SELECT email FROM usuarios WHERE papel = 'admin' AND ativo = 1").all()) as Array<{
       email: string;
     }>
   ).map((a) => a.email);
@@ -201,23 +201,23 @@ function descreverValidade(expiraEm: number | null, agora: number): string {
 
 type StatusPedidoAdmin = 'pendente' | 'aprovado' | 'recusado' | 'removido';
 
-function statusPedidoAdmin(usuarioId: number): StatusPedidoAdmin | null {
-  const linha = banco
-    .prepare('SELECT status FROM pedidos_admin WHERE usuarioId = ?')
-    .get(usuarioId) as { status: StatusPedidoAdmin } | undefined;
+async function statusPedidoAdmin(usuarioId: number): Promise<StatusPedidoAdmin | null> {
+  const linha = (await banco
+      .prepare('SELECT status FROM pedidos_admin WHERE usuarioId = ?')
+      .get(usuarioId)) as { status: StatusPedidoAdmin } | undefined;
   return linha?.status ?? null;
 }
 
 /** Abre (ou reabre, depois de recusado ou removido) o pedido para ser administrador. */
-function registrarPedidoAdmin(usuarioId: number): void {
-  banco
-    .prepare(
-      `INSERT INTO pedidos_admin (usuarioId, status, criadoEm) VALUES (?, 'pendente', ?)
+async function registrarPedidoAdmin(usuarioId: number): Promise<void> {
+  await banco
+        .prepare(
+          `INSERT INTO pedidos_admin (usuarioId, status, criadoEm) VALUES (?, 'pendente', ?)
        ON CONFLICT (usuarioId) DO UPDATE SET
          status = 'pendente', criadoEm = excluded.criadoEm,
          decididoEm = NULL, decididoPor = NULL`,
-    )
-    .run(usuarioId, Date.now());
+        )
+        .run(usuarioId, Date.now());
 }
 
 /** Como o usuário atual se relaciona com um painel. */
@@ -274,10 +274,10 @@ interface PainelComAcesso {
 }
 
 /** `painelId` → e-mails dos administradores responsáveis por aquele painel. */
-function mapaResponsaveis(): Map<number, string[]> {
-  const linhas = banco
-    .prepare('SELECT painelId, email FROM painel_responsaveis ORDER BY email')
-    .all() as Array<{ painelId: number; email: string }>;
+async function mapaResponsaveis(): Promise<Map<number, string[]>> {
+  const linhas = (await banco
+      .prepare('SELECT painelId, email FROM painel_responsaveis ORDER BY email')
+      .all()) as Array<{ painelId: number; email: string }>;
   const mapa = new Map<number, string[]>();
   for (const l of linhas) {
     const atual = mapa.get(l.painelId);
@@ -291,10 +291,10 @@ function mapaResponsaveis(): Map<number, string[]> {
  * Responsável por painel é sempre um administrador ativo: recusa e-mail de
  * conta que não tem o papel (ou que ainda não existe).
  */
-function exigirResponsaveisAdmin(emails: readonly string[]): void {
+async function exigirResponsaveisAdmin(emails: readonly string[]): Promise<void> {
   const admins = new Set(
     (
-      banco.prepare("SELECT email FROM usuarios WHERE papel = 'admin' AND ativo = 1").all() as Array<{
+      (await banco.prepare("SELECT email FROM usuarios WHERE papel = 'admin' AND ativo = 1").all()) as Array<{
         email: string;
       }>
     ).map((a) => a.email),
@@ -313,8 +313,8 @@ function exigirResponsaveisAdmin(emails: readonly string[]): void {
  * baixar os checklists, sincronizar projetos e enviar solicitações. O código
  * `sem-acesso` é o que o aparelho reconhece.
  */
-export function exigirAcessoAoPainel(eu: Usuario, painelId: number): void {
-  const painel = listarPaineis(eu.id, eu.email).find((p) => p.id === painelId);
+export async function exigirAcessoAoPainel(eu: Usuario, painelId: number): Promise<void> {
+  const painel = (await listarPaineis(eu.id, eu.email)).find((p) => p.id === painelId);
   if (!painel) throw new ErroHttp(404, 'Painel não encontrado.');
   if (!painel.podePreencher) {
     throw new ErroHttp(403, 'O seu acesso a este painel não está liberado.', 'sem-acesso');
@@ -322,7 +322,7 @@ export function exigirAcessoAoPainel(eu: Usuario, painelId: number): void {
 }
 
 /** Gera um `slug` estável e único a partir do nome do painel. */
-function gerarSlug(nome: string): string {
+async function gerarSlug(nome: string): Promise<string> {
   const base =
     nome
       .normalize('NFD')
@@ -333,7 +333,7 @@ function gerarSlug(nome: string): string {
 
   let slug = base;
   let n = 2;
-  while (banco.prepare('SELECT 1 FROM paineis WHERE slug = ?').get(slug)) {
+  while ((await banco.prepare('SELECT 1 FROM paineis WHERE slug = ?').get(slug))) {
     slug = `${base}-${n++}`;
   }
   return slug;
@@ -346,26 +346,26 @@ function gerarSlug(nome: string): string {
  * as checagens deste painel?". A tela obedece a ela, painel por painel — uma
  * aprovação em SEN Plus não abre MNS.
  */
-export function listarPaineis(usuarioId: number, email: string): PainelComAcesso[] {
-  const linhas = banco
-    .prepare(
-      `SELECT p.id, p.slug, p.nome, p.descricao, p.certificado, p.signatario,
+export async function listarPaineis(usuarioId: number, email: string): Promise<PainelComAcesso[]> {
+  const linhas = (await banco
+      .prepare(
+        `SELECT p.id, p.slug, p.nome, p.descricao, p.certificado, p.signatario,
               s.status AS statusSolicitacao, s.expiraEm AS acessoExpiraEm,
               (SELECT COUNT(*) FROM formularios f
                 WHERE f.painelId = p.id AND f.ativo = 1) AS formularios,
               (SELECT COUNT(*) FROM formularios f
                 WHERE f.painelId = p.id AND f.ativo = 1
-                  AND json_extract(f.definicao, '$.emiteCertificado') = 1) AS formulariosCertificado
+                  AND (f.definicao::jsonb ->> 'emiteCertificado') = 'true') AS formulariosCertificado
          FROM paineis p
          LEFT JOIN solicitacoes s ON s.painelId = p.id AND s.usuarioId = ?
         ORDER BY p.ordem, p.id`,
-    )
-    .all(usuarioId) as Array<Record<string, unknown>>;
+      )
+      .all(usuarioId)) as Array<Record<string, unknown>>;
 
-  const responsaveis = mapaResponsaveis();
+  const responsaveis = await mapaResponsaveis();
   const agora = Date.now();
   const ehAdmin =
-    (banco.prepare('SELECT papel FROM usuarios WHERE id = ?').get(usuarioId) as
+    ((await banco.prepare('SELECT papel FROM usuarios WHERE id = ?').get(usuarioId)) as
       | { papel: string }
       | undefined)?.papel === 'admin';
 
@@ -419,44 +419,44 @@ function comErroDeTipo<T>(corpo: () => T): T {
  *  - acesso valendo ................ "alterou o prazo do acesso"
  *  - vencido, retirado ou recusado . "reativou o acesso"
  */
-function aprovarAcesso(
+async function aprovarAcesso(
   painelId: number,
   usuarioId: number,
   expiraEm: number | null,
   autor: Usuario,
   agora: number,
-): void {
-  const linha = banco
-    .prepare('SELECT id, status, expiraEm FROM solicitacoes WHERE painelId = ? AND usuarioId = ?')
-    .get(painelId, usuarioId) as Pick<Solicitacao, 'id' | 'status' | 'expiraEm'> | undefined;
+): Promise<void> {
+  const linha = (await banco
+      .prepare('SELECT id, status, expiraEm FROM solicitacoes WHERE painelId = ? AND usuarioId = ?')
+      .get(painelId, usuarioId)) as Pick<Solicitacao, 'id' | 'status' | 'expiraEm'> | undefined;
   const antes = linha ? statusEfetivo(linha.status, linha.expiraEm, agora) : null;
 
-  banco
-    .prepare(
-      `INSERT INTO solicitacoes
+  await banco
+        .prepare(
+          `INSERT INTO solicitacoes
          (painelId, usuarioId, status, criadoEm, decididoEm, decididoPor, expiraEm)
        VALUES (?, ?, 'aprovada', ?, ?, ?, ?)
        ON CONFLICT (painelId, usuarioId) DO UPDATE SET
          status = 'aprovada', decididoEm = excluded.decididoEm,
          decididoPor = excluded.decididoPor, expiraEm = excluded.expiraEm`,
-    )
-    .run(painelId, usuarioId, agora, agora, autor.id, expiraEm);
+        )
+        .run(painelId, usuarioId, agora, agora, autor.id, expiraEm);
 
-  registrar({
-    autor,
-    acao:
-      antes === null
-        ? 'liberou acesso'
-        : antes === 'pendente'
-          ? 'aprovou o pedido de acesso'
-          : antes === 'aprovada'
-            ? 'alterou o prazo do acesso'
-            : 'reativou o acesso',
-    alvoTipo: 'acesso',
-    alvoId: usuarioId,
-    alvo: nomeDaConta(usuarioId),
-    detalhe: `${nomeDoPainel(painelId)} — ${descreverValidade(expiraEm, agora)}`,
-  });
+  await registrar({
+        autor,
+        acao:
+          antes === null
+            ? 'liberou acesso'
+            : antes === 'pendente'
+              ? 'aprovou o pedido de acesso'
+              : antes === 'aprovada'
+                ? 'alterou o prazo do acesso'
+                : 'reativou o acesso',
+        alvoTipo: 'acesso',
+        alvoId: usuarioId,
+        alvo: await nomeDaConta(usuarioId),
+        detalhe: `${(await nomeDoPainel(painelId))} — ${descreverValidade(expiraEm, agora)}`,
+      });
 }
 
 export const rotas: Record<string, Manipulador> = {
@@ -468,31 +468,31 @@ export const rotas: Record<string, Manipulador> = {
    * e por isso não abre sessão nenhuma. A exceção é o administrador inicial,
    * enquanto não houver nenhum — não existiria quem aprovar.
    */
-  'POST /api/cadastro': (ctx) => {
+  'POST /api/cadastro': async (ctx) => {
     const r = cadastrarSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
     const { email, senha, nome, perfil } = r.data;
 
-    const existente = banco.prepare('SELECT id FROM usuarios WHERE email = ?').get(email);
+    const existente = await banco.prepare('SELECT id FROM usuarios WHERE email = ?').get(email);
     if (existente) {
       throw new ErroHttp(409, 'Já existe conta com este e-mail. Entre com a sua senha.');
     }
 
-    const papel = deveNascerAdmin(email) ? 'admin' : 'montador';
+    const papel = (await deveNascerAdmin(email)) ? 'admin' : 'montador';
     const aguardaAprovacao = perfil === 'admin' && papel !== 'admin';
 
     let id: number;
     try {
-      id = emTransacao(() => {
-        const info = banco
-          .prepare(
-            'INSERT INTO usuarios (email, nome, senha, criadoEm, papel) VALUES (?, ?, ?, ?, ?)',
-          )
-          .run(email, nome, criarHash(senha), Date.now(), papel);
-        const novo = Number(info.lastInsertRowid);
-        if (aguardaAprovacao) registrarPedidoAdmin(novo);
-        return novo;
-      });
+      id = (await emTransacao(async () => {
+              const info = (await banco
+                .prepare(
+                  'INSERT INTO usuarios (email, nome, senha, criadoEm, papel) VALUES (?, ?, ?, ?, ?) RETURNING id',
+                )
+                .get(email, nome, criarHash(senha), Date.now(), papel)) as { id: number };
+              const novo = Number(info.id);
+              if (aguardaAprovacao) await registrarPedidoAdmin(novo);
+              return novo;
+            }));
     } catch (erro) {
       // Outro processo no mesmo banco (o comando de socorro, um segundo
       // servidor) criou a conta entre a consulta acima e esta gravação.
@@ -503,24 +503,24 @@ export const rotas: Record<string, Manipulador> = {
     }
 
     if (aguardaAprovacao) {
-      avisarPedidoAdmin(nome, email);
+      await avisarPedidoAdmin(nome, email);
       return { pedidoAdmin: 'pendente' };
     }
 
-    const { token, expiraEm } = abrirSessao(id, perfil);
+    const { token, expiraEm } = await abrirSessao(id, perfil);
     return { token, expiraEm, perfil, usuario: { id, email, nome, papel } };
   },
 
-  'POST /api/sessao': (ctx) => {
+  'POST /api/sessao': async (ctx) => {
     const r = entrarSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
     const { email, senha, perfil } = r.data;
 
-    const usuario = autenticar(ctx, email, senha);
+    const usuario = await autenticar(ctx, email, senha);
 
     // A senha confere, mas a conta não tem o papel: a tela oferece pedir.
     if (perfil === 'admin' && usuario.papel !== 'admin') {
-      const pedido = statusPedidoAdmin(usuario.id);
+      const pedido = await statusPedidoAdmin(usuario.id);
       if (pedido === 'pendente') {
         throw new ErroHttp(
           403,
@@ -537,25 +537,25 @@ export const rotas: Record<string, Manipulador> = {
       );
     }
 
-    const { token, expiraEm } = abrirSessao(usuario.id, perfil);
-    banco.prepare('UPDATE usuarios SET ultimoAcessoEm = ? WHERE id = ?').run(Date.now(), usuario.id);
+    const { token, expiraEm } = await abrirSessao(usuario.id, perfil);
+    await banco.prepare('UPDATE usuarios SET ultimoAcessoEm = ? WHERE id = ?').run(Date.now(), usuario.id);
     return { token, expiraEm, perfil, usuario: publico(usuario) };
   },
 
   /** Conta já existente pedindo para ser administrador; prova quem é com a senha. */
-  'POST /api/pedidos-admin': (ctx) => {
+  'POST /api/pedidos-admin': async (ctx) => {
     const r = pedidoAdminSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
-    const usuario = autenticar(ctx, r.data.email, r.data.senha);
+    const usuario = await autenticar(ctx, r.data.email, r.data.senha);
 
     if (usuario.papel === 'admin') {
       throw new ErroHttp(400, 'Esta conta já é de administrador. Entre como administrador.');
     }
-    if (statusPedidoAdmin(usuario.id) === 'pendente') {
+    if ((await statusPedidoAdmin(usuario.id)) === 'pendente') {
       throw new ErroHttp(409, 'O seu pedido já aguarda aprovação.', 'admin-pendente');
     }
-    registrarPedidoAdmin(usuario.id);
-    avisarPedidoAdmin(usuario.nome, usuario.email);
+    await registrarPedidoAdmin(usuario.id);
+    await avisarPedidoAdmin(usuario.nome, usuario.email);
     return { pedidoAdmin: 'pendente' };
   },
 
@@ -565,16 +565,16 @@ export const rotas: Record<string, Manipulador> = {
     return { usuario: publico(eu), perfil: eu.papel === 'admin' ? ctx.perfil : 'montador' };
   },
 
-  'DELETE /api/sessao': (ctx) => {
-    if (ctx.token) fecharSessao(ctx.token);
+  'DELETE /api/sessao': async (ctx) => {
+    if (ctx.token) await fecharSessao(ctx.token);
     return { ok: true };
   },
 
-  'GET /api/paineis': (ctx) => {
+  'GET /api/paineis': async (ctx) => {
     const eu = exigirSessao(ctx);
     // Os nomes dos tipos de checklist vão junto: o aparelho guarda e usa
     // nas telas e no PDF, também sem rede.
-    return { paineis: listarPaineis(eu.id, eu.email), tiposChecklist: listarTipos() };
+    return { paineis: await listarPaineis(eu.id, eu.email), tiposChecklist: await listarTipos() };
   },
 
   /**
@@ -582,10 +582,10 @@ export const rotas: Record<string, Manipulador> = {
    * a lista para a pessoa escolher antes de ter conta. Devolve só nome e
    * descrição — nem responsável, nem quem pediu acesso.
    */
-  'GET /api/paineis/publicos': () => {
-    const linhas = banco
-      .prepare('SELECT id, slug, nome, descricao FROM paineis ORDER BY ordem')
-      .all() as Array<Record<string, unknown>>;
+  'GET /api/paineis/publicos': async () => {
+    const linhas = (await banco
+          .prepare('SELECT id, slug, nome, descricao FROM paineis ORDER BY ordem')
+          .all()) as Array<Record<string, unknown>>;
     return {
       paineis: linhas.map((l) => ({
         id: Number(l.id),
@@ -603,40 +603,42 @@ export const rotas: Record<string, Manipulador> = {
    * devolve tudo de uma vez em vez de um pedido por formulário. Exige acesso
    * liberado àquele painel: a definição descreve o produto do cliente.
    */
-  'GET /api/paineis/:id/formularios': (ctx) => {
+  'GET /api/paineis/:id/formularios': async (ctx) => {
     const eu = exigirSessao(ctx);
     const painelId = Number(ctx.params.id);
-    exigirAcessoAoPainel(eu, painelId);
+    await exigirAcessoAoPainel(eu, painelId);
 
-    const entradas = listarEntradasPorPainelId(painelId).filter((e) => e.ativo);
+    const entradas = (await listarEntradasPorPainelId(painelId)).filter((e) => e.ativo);
     return {
-      formularios: entradas.map((entrada) => ({
-        ...entrada,
-        definicao: obterDefinicao(entrada.id)!,
-      })),
+      formularios: await Promise.all(
+        entradas.map(async (entrada) => ({
+          ...entrada,
+          definicao: (await obterDefinicao(entrada.id))!,
+        })),
+      ),
     };
   },
 
-  'POST /api/paineis/:id/solicitacoes': (ctx) => {
+  'POST /api/paineis/:id/solicitacoes': async (ctx) => {
     const eu = exigirSessao(ctx);
     const r = solicitarSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
 
     const painelId = Number(ctx.params.id);
-    const painel = banco.prepare('SELECT * FROM paineis WHERE id = ?').get(painelId) as
+    const painel = (await banco.prepare('SELECT * FROM paineis WHERE id = ?').get(painelId)) as
       | Painel
       | undefined;
     if (!painel) throw new ErroHttp(404, 'Painel não encontrado.');
-    const souResponsavel = banco
-      .prepare('SELECT 1 FROM painel_responsaveis WHERE painelId = ? AND email = ?')
-      .get(painelId, eu.email);
+    const souResponsavel = await banco
+          .prepare('SELECT 1 FROM painel_responsaveis WHERE painelId = ? AND email = ?')
+          .get(painelId, eu.email);
     if (souResponsavel) {
       throw new ErroHttp(400, 'Você é responsável por este painel; já tem acesso.');
     }
 
-    const atual = banco
-      .prepare('SELECT * FROM solicitacoes WHERE painelId = ? AND usuarioId = ?')
-      .get(painelId, eu.id) as Solicitacao | undefined;
+    const atual = (await banco
+          .prepare('SELECT * FROM solicitacoes WHERE painelId = ? AND usuarioId = ?')
+          .get(painelId, eu.id)) as Solicitacao | undefined;
 
     // Aprovação vencida ou retirada não segura ninguém: pede-se de novo.
     if (atual && statusEfetivo(atual.status, atual.expiraEm) === 'aprovada') {
@@ -649,73 +651,73 @@ export const rotas: Record<string, Manipulador> = {
     const agora = Date.now();
     // `ON CONFLICT` cobre o caso de reenvio depois de uma recusa: o pedido
     // volta a pendente em vez de estourar a chave única.
-    banco
-      .prepare(
-        `INSERT INTO solicitacoes (painelId, usuarioId, status, mensagem, criadoEm)
+    await banco
+            .prepare(
+              `INSERT INTO solicitacoes (painelId, usuarioId, status, mensagem, criadoEm)
          VALUES (?, ?, 'pendente', ?, ?)
          ON CONFLICT (painelId, usuarioId) DO UPDATE SET
            status = 'pendente', mensagem = excluded.mensagem, criadoEm = excluded.criadoEm,
            decididoEm = NULL, decididoPor = NULL, expiraEm = NULL`,
-      )
-      .run(painelId, eu.id, r.data.mensagem ?? null, agora);
+            )
+            .run(painelId, eu.id, r.data.mensagem ?? null, agora);
 
     // Quem decide é a administração. Os responsáveis do painel (que são
     // administradores) recebem o aviso; sem nenhum, vai a todos os administradores.
-    const responsaveis = mapaResponsaveis().get(painelId) ?? [];
-    avisar({
-      assunto: `Pedido de acesso: ${painel.nome}`,
-      texto:
-        `${eu.nome} (${eu.email}) pediu acesso ao painel ${painel.nome}.` +
-        (r.data.mensagem ? `\nMensagem: "${r.data.mensagem}"` : '') +
-        '\n\nAprove ou recuse em Administração → Acessos.',
-      emails: [...new Set([...responsaveis, ...emailsDosAdmins()])],
-      rota: '#/admin?aba=acessos',
-    });
+    const responsaveis = (await mapaResponsaveis()).get(painelId) ?? [];
+    await avisar({
+            assunto: `Pedido de acesso: ${painel.nome}`,
+            texto:
+              `${eu.nome} (${eu.email}) pediu acesso ao painel ${painel.nome}.` +
+              (r.data.mensagem ? `\nMensagem: "${r.data.mensagem}"` : '') +
+              '\n\nAprove ou recuse em Administração → Acessos.',
+            emails: [...new Set([...responsaveis, ...(await emailsDosAdmins())])],
+            rota: '#/admin?aba=acessos',
+          });
 
-    return { painel: listarPaineis(eu.id, eu.email).find((p) => p.id === painelId) };
+    return { painel: (await listarPaineis(eu.id, eu.email)).find((p) => p.id === painelId) };
   },
 
   // ---------------------------------------------------------------- admin
 
   /** Contadores para os selos do cabeçalho e das abas. */
-  'GET /api/admin/resumo': (ctx) => {
+  'GET /api/admin/resumo': async (ctx) => {
     exigirAdmin(ctx);
-    const contar = (sql: string) => Number((banco.prepare(sql).get() as { n: number }).n);
+    const contar = async (sql: string) => Number(((await banco.prepare(sql).get()) as { n: number }).n);
     return {
-      pedidosAdmin: contar("SELECT COUNT(*) AS n FROM pedidos_admin WHERE status = 'pendente'"),
-      acessosPendentes: contar("SELECT COUNT(*) AS n FROM solicitacoes WHERE status = 'pendente'"),
+      pedidosAdmin: await contar("SELECT COUNT(*) AS n FROM pedidos_admin WHERE status = 'pendente'"),
+      acessosPendentes: await contar("SELECT COUNT(*) AS n FROM solicitacoes WHERE status = 'pendente'"),
       // Selos das abas Aprovações (PDF do projeto) e Certificados (checklist
       // que contém certificado, e as solicitações antigas).
-      verificacoesPendentes: contar(
-        "SELECT COUNT(*) AS n FROM verificacoes WHERE estado = 'aguardando' AND categoria = 'verificacao'",
-      ),
-      certificadosPendentes: contar(
-        "SELECT COUNT(*) AS n FROM verificacoes WHERE estado = 'aguardando' AND categoria = 'certificado'",
-      ),
-      certificacoesPendentes: contar("SELECT COUNT(*) AS n FROM certificacoes WHERE estado = 'enviada'"),
+      verificacoesPendentes: await contar(
+              "SELECT COUNT(*) AS n FROM verificacoes WHERE estado = 'aguardando' AND categoria = 'verificacao'",
+            ),
+      certificadosPendentes: await contar(
+              "SELECT COUNT(*) AS n FROM verificacoes WHERE estado = 'aguardando' AND categoria = 'certificado'",
+            ),
+      certificacoesPendentes: await contar("SELECT COUNT(*) AS n FROM certificacoes WHERE estado = 'enviada'"),
     };
   },
 
   // ------------------------------------------- admin › administradores
 
   /** Quem é administrador, quem pediu para ser, e as últimas decisões. */
-  'GET /api/admin/administradores': (ctx) => {
+  'GET /api/admin/administradores': async (ctx) => {
     exigirAdmin(ctx);
 
-    const administradores = banco
-      .prepare(
-        `SELECT u.id, u.nome, u.email, p.decididoEm AS aprovadoEm, d.nome AS aprovadoPor
+    const administradores = (await banco
+          .prepare(
+            `SELECT u.id, u.nome, u.email, p.decididoEm AS aprovadoEm, d.nome AS aprovadoPor
            FROM usuarios u
            LEFT JOIN pedidos_admin p ON p.usuarioId = u.id AND p.status = 'aprovado'
            LEFT JOIN usuarios d ON d.id = p.decididoPor
           WHERE u.papel = 'admin'
-          ORDER BY u.nome COLLATE NOCASE`,
-      )
-      .all() as Array<Record<string, unknown>>;
+          ORDER BY lower(u.nome)`,
+          )
+          .all()) as Array<Record<string, unknown>>;
 
-    const pedidos = banco
-      .prepare(
-        `SELECT p.id, p.status, p.criadoEm, p.decididoEm, d.nome AS decididoPor,
+    const pedidos = (await banco
+          .prepare(
+            `SELECT p.id, p.status, p.criadoEm, p.decididoEm, d.nome AS decididoPor,
                 u.id AS usuarioId, u.nome, u.email, u.criadoEm AS contaCriadaEm
            FROM pedidos_admin p
            JOIN usuarios u ON u.id = p.usuarioId
@@ -723,8 +725,8 @@ export const rotas: Record<string, Manipulador> = {
           WHERE p.status = 'pendente'
           ORDER BY p.criadoEm DESC
           LIMIT 50`,
-      )
-      .all() as Array<Record<string, unknown>>;
+          )
+          .all()) as Array<Record<string, unknown>>;
 
     return {
       administradores: administradores.map((a) => ({
@@ -751,37 +753,37 @@ export const rotas: Record<string, Manipulador> = {
     };
   },
 
-  'POST /api/admin/pedidos-admin/:id/decisao': (ctx) => {
+  'POST /api/admin/pedidos-admin/:id/decisao': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = decisaoSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
 
     const id = Number(ctx.params.id);
-    const pedido = banco.prepare('SELECT usuarioId, status FROM pedidos_admin WHERE id = ?').get(id) as
+    const pedido = (await banco.prepare('SELECT usuarioId, status FROM pedidos_admin WHERE id = ?').get(id)) as
       | { usuarioId: number; status: StatusPedidoAdmin }
       | undefined;
     if (!pedido) throw new ErroHttp(404, 'Pedido não encontrado.');
     if (pedido.status !== 'pendente') throw new ErroHttp(409, 'Este pedido já foi decidido.');
 
-    const pessoa = nomeDaConta(pedido.usuarioId);
-    emTransacao(() => {
-      banco
-        .prepare(
-          'UPDATE pedidos_admin SET status = ?, decididoEm = ?, decididoPor = ? WHERE id = ?',
-        )
-        .run(r.data.aprovar ? 'aprovado' : 'recusado', Date.now(), eu.id, id);
-      if (r.data.aprovar) {
-        promoverAdmin(pedido.usuarioId, eu);
-      } else {
-        registrar({
-          autor: eu,
-          acao: 'recusou o pedido de administrador',
-          alvoTipo: 'administrador',
-          alvoId: pedido.usuarioId,
-          alvo: pessoa,
-        });
-      }
-    });
+    const pessoa = await nomeDaConta(pedido.usuarioId);
+    await emTransacao(async () => {
+            await banco
+                      .prepare(
+                        'UPDATE pedidos_admin SET status = ?, decididoEm = ?, decididoPor = ? WHERE id = ?',
+                      )
+                      .run(r.data.aprovar ? 'aprovado' : 'recusado', Date.now(), eu.id, id);
+            if (r.data.aprovar) {
+              await promoverAdmin(pedido.usuarioId, eu);
+            } else {
+              await registrar({
+                          autor: eu,
+                          acao: 'recusou o pedido de administrador',
+                          alvoTipo: 'administrador',
+                          alvoId: pedido.usuarioId,
+                          alvo: pessoa,
+                        });
+            }
+          });
     return { ok: true };
   },
 
@@ -790,67 +792,67 @@ export const rotas: Record<string, Manipulador> = {
    * as sessões de administrador dela caem na hora. Ninguém tira o próprio
    * papel — assim sempre sobra pelo menos um administrador.
    */
-  'DELETE /api/admin/administradores/:id': (ctx) => {
+  'DELETE /api/admin/administradores/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const id = Number(ctx.params.id);
     if (id === eu.id) {
       throw new ErroHttp(400, 'Você não pode tirar o seu próprio papel. Peça a outro administrador.');
     }
-    const alvo = banco.prepare('SELECT papel FROM usuarios WHERE id = ?').get(id) as
+    const alvo = (await banco.prepare('SELECT papel FROM usuarios WHERE id = ?').get(id)) as
       | { papel: string }
       | undefined;
     if (!alvo || alvo.papel !== 'admin') throw new ErroHttp(404, 'Administrador não encontrado.');
 
     const agora = Date.now();
-    emTransacao(() => {
-      banco.prepare("UPDATE usuarios SET papel = 'montador' WHERE id = ?").run(id);
-      banco
-        .prepare(
-          `INSERT INTO pedidos_admin (usuarioId, status, criadoEm, decididoEm, decididoPor)
+    await emTransacao(async () => {
+            await banco.prepare("UPDATE usuarios SET papel = 'montador' WHERE id = ?").run(id);
+            await banco
+                      .prepare(
+                        `INSERT INTO pedidos_admin (usuarioId, status, criadoEm, decididoEm, decididoPor)
            VALUES (?, 'removido', ?, ?, ?)
            ON CONFLICT (usuarioId) DO UPDATE SET
              status = 'removido', decididoEm = excluded.decididoEm,
              decididoPor = excluded.decididoPor`,
-        )
-        .run(id, agora, agora, eu.id);
-      registrar({
-        autor: eu,
-        acao: 'tirou o papel de administrador',
-        alvoTipo: 'administrador',
-        alvoId: id,
-        alvo: nomeDaConta(id),
-      });
-    });
-    fecharSessoesAdmin(id);
-    return { ok: true, restantes: quantosAdmins() };
+                      )
+                      .run(id, agora, agora, eu.id);
+            await registrar({
+                      autor: eu,
+                      acao: 'tirou o papel de administrador',
+                      alvoTipo: 'administrador',
+                      alvoId: id,
+                      alvo: await nomeDaConta(id),
+                    });
+          });
+    await fecharSessoesAdmin(id);
+    return { ok: true, restantes: await quantosAdmins() };
   },
 
   // ---------------------------------------------------- admin › painéis
 
-  'GET /api/admin/paineis': (ctx) => {
+  'GET /api/admin/paineis': async (ctx) => {
     exigirAdmin(ctx);
-    const linhas = banco
-      .prepare(
-        'SELECT id, slug, nome, descricao, certificado, signatario, ordem, criadoEm FROM paineis ORDER BY ordem, id',
-      )
-      .all() as Array<Record<string, unknown>>;
-    const responsaveis = mapaResponsaveis();
-    const contagem = banco
-      .prepare(
-        `SELECT painelId, COUNT(*) AS n FROM solicitacoes
+    const linhas = (await banco
+          .prepare(
+            'SELECT id, slug, nome, descricao, certificado, signatario, ordem, criadoEm FROM paineis ORDER BY ordem, id',
+          )
+          .all()) as Array<Record<string, unknown>>;
+    const responsaveis = await mapaResponsaveis();
+    const contagem = (await banco
+          .prepare(
+            `SELECT painelId, COUNT(*) AS n FROM solicitacoes
           WHERE status = 'aprovada' AND (expiraEm IS NULL OR expiraEm > ?)
           GROUP BY painelId`,
-      )
-      .all(Date.now()) as Array<{ painelId: number; n: number }>;
+          )
+          .all(Date.now())) as Array<{ painelId: number; n: number }>;
     const aprovados = new Map(contagem.map((c) => [c.painelId, Number(c.n)]));
     // Quem mexeu por último em cada painel e checklist, vindo do histórico.
-    const edicoesPainel = ultimasAlteracoes('painel');
-    const edicoesChecklist = ultimasAlteracoes('checklist');
+    const edicoesPainel = await ultimasAlteracoes('painel');
+    const edicoesChecklist = await ultimasAlteracoes('checklist');
 
     return {
       modelosCertificado: modelosDeCertificado(),
-      tiposChecklist: listarTiposAdmin(),
-      paineis: linhas.map((l) => {
+      tiposChecklist: await listarTiposAdmin(),
+      paineis: await Promise.all(linhas.map(async (l) => {
         const id = Number(l.id);
         return {
           id,
@@ -863,144 +865,144 @@ export const rotas: Record<string, Manipulador> = {
           editado: edicoesPainel.get(String(id)) ?? null,
           // Resumo, sem as definições inteiras: a tela mostra nome, tipo e
           // quantas etapas cada checklist tem, e só o editor baixa o conteúdo.
-          formularios: listarEntradasPorPainelId(id).map((f) => ({
+          formularios: (await listarEntradasPorPainelId(id)).map((f) => ({
             ...f,
             editado: edicoesChecklist.get(f.id) ?? null,
           })),
         };
-      }),
+      })),
     };
   },
 
-  'POST /api/admin/paineis': (ctx) => {
+  'POST /api/admin/paineis': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = painelSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
     const { nome, descricao, responsaveis, certificado, signatario } = r.data;
-    exigirResponsaveisAdmin(responsaveis);
+    await exigirResponsaveisAdmin(responsaveis);
 
-    const proxima = banco.prepare('SELECT COALESCE(MAX(ordem), -1) + 1 AS n FROM paineis').get() as {
+    const proxima = (await banco.prepare('SELECT COALESCE(MAX(ordem), -1) + 1 AS n FROM paineis').get()) as {
       n: number;
     };
 
-    const { id, formularioId } = emTransacao(() => {
-      const slug = gerarSlug(nome);
-      const info = banco
-        .prepare(
-          `INSERT INTO paineis (slug, nome, descricao, ordem, criadoEm, certificado, signatario)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(
-          slug,
-          nome,
-          descricao ?? null,
-          Number(proxima.n),
-          Date.now(),
-          certificado ?? null,
-          signatario ? JSON.stringify(signatario) : null,
-        );
-      const painelId = Number(info.lastInsertRowid);
-      const inserir = banco.prepare(
-        'INSERT OR IGNORE INTO painel_responsaveis (painelId, email) VALUES (?, ?)',
-      );
-      for (const email of responsaveis) inserir.run(painelId, email);
-      // O painel nasce com o checklist de montagem em branco: cadastrar o
-      // painel e ter onde montar as checagens é um só passo.
-      const checklist = criarParaPainel({
-        painelId,
-        painelSlug: slug,
-        painelNome: nome,
-      });
-      registrar({
-        autor: eu,
-        acao: 'cadastrou o painel',
-        alvoTipo: 'painel',
-        alvoId: painelId,
-        alvo: nome,
-        detalhe: `Responsáveis: ${responsaveis.join(', ')}`,
-      });
-      return { id: painelId, formularioId: checklist.id };
-    });
+    const { id, formularioId } = await emTransacao(async () => {
+          const slug = await gerarSlug(nome);
+          const info = await banco
+                  .prepare(
+                    `INSERT INTO paineis (slug, nome, descricao, ordem, criadoEm, certificado, signatario)
+           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+                  )
+                  .get(
+                    slug,
+                    nome,
+                    descricao ?? null,
+                    Number(proxima.n),
+                    Date.now(),
+                    certificado ?? null,
+                    signatario ? JSON.stringify(signatario) : null,
+                  );
+          const painelId = Number((info as { id: number }).id);
+          const inserir = banco.prepare(
+            'INSERT OR IGNORE INTO painel_responsaveis (painelId, email) VALUES (?, ?)',
+          );
+          for (const email of responsaveis) await inserir.run(painelId, email);
+          // O painel nasce com o checklist de montagem em branco: cadastrar o
+          // painel e ter onde montar as checagens é um só passo.
+          const checklist = await criarParaPainel({
+                  painelId,
+                  painelSlug: slug,
+                  painelNome: nome,
+                });
+          await registrar({
+                    autor: eu,
+                    acao: 'cadastrou o painel',
+                    alvoTipo: 'painel',
+                    alvoId: painelId,
+                    alvo: nome,
+                    detalhe: `Responsáveis: ${responsaveis.join(', ')}`,
+                  });
+          return { id: painelId, formularioId: checklist.id };
+        });
 
     return { id, formularioId };
   },
 
-  'PUT /api/admin/paineis/:id': (ctx) => {
+  'PUT /api/admin/paineis/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = painelSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
     const { nome, descricao, responsaveis, certificado, signatario } = r.data;
-    exigirResponsaveisAdmin(responsaveis);
+    await exigirResponsaveisAdmin(responsaveis);
 
     const id = Number(ctx.params.id);
-    const antes = banco.prepare('SELECT nome, certificado FROM paineis WHERE id = ?').get(id) as
+    const antes = (await banco.prepare('SELECT nome, certificado FROM paineis WHERE id = ?').get(id)) as
       | { nome: string; certificado: string | null }
       | undefined;
     if (!antes) throw new ErroHttp(404, 'Painel não encontrado.');
-    const responsaveisAntes = mapaResponsaveis().get(id) ?? [];
+    const responsaveisAntes = (await mapaResponsaveis()).get(id) ?? [];
 
     // O `slug` não muda ao renomear: ele amarra o painel aos formulários do
     // catálogo e aos projetos já gravados nos aparelhos.
-    emTransacao(() => {
-      banco
-        .prepare(
-          'UPDATE paineis SET nome = ?, descricao = ?, certificado = ?, signatario = ? WHERE id = ?',
-        )
-        .run(
-          nome,
-          descricao ?? null,
-          certificado ?? null,
-          signatario ? JSON.stringify(signatario) : null,
-          id,
-        );
-      banco.prepare('DELETE FROM painel_responsaveis WHERE painelId = ?').run(id);
-      const inserir = banco.prepare(
-        'INSERT OR IGNORE INTO painel_responsaveis (painelId, email) VALUES (?, ?)',
-      );
-      for (const email of responsaveis) inserir.run(id, email);
+    await emTransacao(async () => {
+            await banco
+                      .prepare(
+                        'UPDATE paineis SET nome = ?, descricao = ?, certificado = ?, signatario = ? WHERE id = ?',
+                      )
+                      .run(
+                        nome,
+                        descricao ?? null,
+                        certificado ?? null,
+                        signatario ? JSON.stringify(signatario) : null,
+                        id,
+                      );
+            await banco.prepare('DELETE FROM painel_responsaveis WHERE painelId = ?').run(id);
+            const inserir = banco.prepare(
+              'INSERT OR IGNORE INTO painel_responsaveis (painelId, email) VALUES (?, ?)',
+            );
+            for (const email of responsaveis) await inserir.run(id, email);
 
-      // O que mudou, em palavras: o histórico mostra o antes e o depois.
-      const mudancas: string[] = [];
-      if (antes.nome !== nome) mudancas.push(`nome: ${antes.nome} → ${nome}`);
-      if (antes.certificado !== (certificado ?? null)) {
-        mudancas.push(`modelo do certificado: ${antes.certificado ?? '—'} → ${certificado ?? '—'}`);
-      }
-      const entraram = responsaveis.filter((e) => !responsaveisAntes.includes(e));
-      const sairam = responsaveisAntes.filter((e) => !responsaveis.includes(e));
-      if (entraram.length) mudancas.push(`passam a ser responsáveis: ${entraram.join(', ')}`);
-      if (sairam.length) mudancas.push(`deixam de ser responsáveis: ${sairam.join(', ')}`);
-      if (mudancas.length) {
-        registrar({
-          autor: eu,
-          acao: 'editou o painel',
-          alvoTipo: 'painel',
-          alvoId: id,
-          alvo: nome,
-          detalhe: mudancas.join('; '),
-        });
-      }
-    });
+            // O que mudou, em palavras: o histórico mostra o antes e o depois.
+            const mudancas: string[] = [];
+            if (antes.nome !== nome) mudancas.push(`nome: ${antes.nome} → ${nome}`);
+            if (antes.certificado !== (certificado ?? null)) {
+              mudancas.push(`modelo do certificado: ${antes.certificado ?? '—'} → ${certificado ?? '—'}`);
+            }
+            const entraram = responsaveis.filter((e) => !responsaveisAntes.includes(e));
+            const sairam = responsaveisAntes.filter((e) => !responsaveis.includes(e));
+            if (entraram.length) mudancas.push(`passam a ser responsáveis: ${entraram.join(', ')}`);
+            if (sairam.length) mudancas.push(`deixam de ser responsáveis: ${sairam.join(', ')}`);
+            if (mudancas.length) {
+              await registrar({
+                          autor: eu,
+                          acao: 'editou o painel',
+                          alvoTipo: 'painel',
+                          alvoId: id,
+                          alvo: nome,
+                          detalhe: mudancas.join('; '),
+                        });
+            }
+          });
 
     return { ok: true };
   },
 
-  'DELETE /api/admin/paineis/:id': (ctx) => {
+  'DELETE /api/admin/paineis/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const id = Number(ctx.params.id);
-    const painel = banco.prepare('SELECT nome FROM paineis WHERE id = ?').get(id) as
+    const painel = (await banco.prepare('SELECT nome FROM paineis WHERE id = ?').get(id)) as
       | { nome: string }
       | undefined;
     if (!painel) throw new ErroHttp(404, 'Painel não encontrado.');
     // As solicitações, os responsáveis e as cópias sincronizadas saem em
     // cascata. O que está só nos aparelhos não é tocado. As fotos vão para a
     // lixeira depois da transação, como em toda exclusão.
-    const fotos = emTransacao(() => {
-      const uids = removerRegistrosDeMidias({ painelId: id });
-      banco.prepare('DELETE FROM paineis WHERE id = ?').run(id);
-      registrar({ autor: eu, acao: 'excluiu o painel', alvoTipo: 'painel', alvoId: id, alvo: painel.nome });
-      return uids;
-    });
-    moverParaLixeira(fotos);
+    const fotos = await emTransacao(async () => {
+          const uids = await removerRegistrosDeMidias({ painelId: id });
+          await banco.prepare('DELETE FROM paineis WHERE id = ?').run(id);
+          await registrar({ autor: eu, acao: 'excluiu o painel', alvoTipo: 'painel', alvoId: id, alvo: painel.nome });
+          return uids;
+        });
+    await moverParaLixeira(fotos);
     return { ok: true };
   },
 
@@ -1012,7 +1014,7 @@ export const rotas: Record<string, Manipulador> = {
    * `agora` é o relógio do servidor: a contagem regressiva da tela se acerta
    * por ele, e não pelo do aparelho.
    */
-  'GET /api/admin/acessos': (ctx) => {
+  'GET /api/admin/acessos': async (ctx) => {
     exigirAdmin(ctx);
     const agora = Date.now();
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
@@ -1058,28 +1060,30 @@ export const rotas: Record<string, Manipulador> = {
     // A página é de contas, e não de registros: cada conta vem inteira, com
     // todos os seus painéis, e nunca fica dividida entre duas páginas.
     const total = Number(
-      (banco.prepare(`SELECT COUNT(DISTINCT s.usuarioId) AS n ${base}`).get(...valores) as { n: number }).n,
+      ((await banco.prepare(`SELECT COUNT(DISTINCT s.usuarioId) AS n ${base}`).get(...valores)) as { n: number }).n,
     );
     const contasDaPagina = (
-      banco
-        .prepare(
-          `SELECT s.usuarioId,
-                  MIN(${peso}) AS pesoConta,
-                  MIN(CASE WHEN (${peso}) = 1 THEN s.expiraEm END) AS venceAntes,
-                  MAX(COALESCE(s.decididoEm, s.criadoEm)) AS recente
-             ${base}
-            GROUP BY s.usuarioId
+      (await banco
+                .prepare(
+                  `SELECT usuarioId FROM (
+                     SELECT s.usuarioId,
+                            MIN(${peso}) AS pesoConta,
+                            MIN(CASE WHEN (${peso}) = 1 THEN s.expiraEm END) AS venceAntes,
+                            MAX(COALESCE(s.decididoEm, s.criadoEm)) AS recente
+                       ${base}
+                      GROUP BY s.usuarioId
+                   ) contas
             ORDER BY pesoConta, CASE WHEN pesoConta = 1 THEN venceAntes END,
-                     recente DESC, s.usuarioId
+                     recente DESC, usuarioId
             LIMIT ? OFFSET ?`,
-        )
-        .all(agora, agora, ...valores, porPagina, deslocamento) as Array<{ usuarioId: number }>
+                )
+                .all(agora, agora, ...valores, porPagina, deslocamento)) as Array<{ usuarioId: number }>
     ).map((c) => Number(c.usuarioId));
 
     const linhas = contasDaPagina.length
-      ? (banco
-          .prepare(
-            `SELECT s.id, s.status, s.mensagem, s.criadoEm, s.decididoEm, s.expiraEm,
+      ? ((await banco
+                  .prepare(
+                    `SELECT s.id, s.status, s.mensagem, s.criadoEm, s.decididoEm, s.expiraEm,
                     p.id AS painelId, p.nome AS painelNome,
                     u.id AS usuarioId, u.nome AS usuarioNome, u.email AS usuarioEmail,
                     d.nome AS decididoPorNome, ${peso} AS peso
@@ -1087,26 +1091,26 @@ export const rotas: Record<string, Manipulador> = {
                ${onde ? 'AND' : 'WHERE'} s.usuarioId IN (${contasDaPagina.map(() => '?').join(', ')})
               ORDER BY peso, CASE WHEN peso = 1 THEN s.expiraEm END,
                        COALESCE(s.decididoEm, s.criadoEm) DESC`,
-          )
-          .all(agora, ...valores, ...contasDaPagina) as Array<Record<string, unknown>>)
+                  )
+                  .all(agora, ...valores, ...contasDaPagina)) as Array<Record<string, unknown>>)
       : [];
 
     // Os cartões do topo contam tudo, e não só a página ou o filtro.
-    const c = banco
-      .prepare(
-        `SELECT
-           COALESCE(SUM(status = 'aprovada' AND (expiraEm IS NULL OR expiraEm > ?)), 0) AS ativos,
-           COALESCE(SUM(status = 'aprovada' AND expiraEm > ?), 0) AS temporarios,
-           COALESCE(SUM(status = 'aprovada' AND expiraEm > ? AND expiraEm <= ?), 0) AS vencendo,
-           COALESCE(SUM(status = 'pendente'), 0) AS pendentes,
-           COALESCE(SUM(status IN ('recusada', 'revogada') OR (status = 'aprovada' AND expiraEm <= ?)), 0) AS encerrados
+    const c = (await banco
+          .prepare(
+            `SELECT
+           COALESCE(SUM((status = 'aprovada' AND (expiraEm IS NULL OR expiraEm > ?))::int), 0) AS ativos,
+           COALESCE(SUM((status = 'aprovada' AND expiraEm > ?)::int), 0) AS temporarios,
+           COALESCE(SUM((status = 'aprovada' AND expiraEm > ? AND expiraEm <= ?)::int), 0) AS vencendo,
+           COALESCE(SUM((status = 'pendente')::int), 0) AS pendentes,
+           COALESCE(SUM((status IN ('recusada', 'revogada') OR (status = 'aprovada' AND expiraEm <= ?))::int), 0) AS encerrados
          FROM solicitacoes`,
-      )
-      .get(agora, agora, agora, agora + JANELA_VENCENDO_MS, agora) as Record<string, number>;
+          )
+          .get(agora, agora, agora, agora + JANELA_VENCENDO_MS, agora)) as Record<string, number>;
 
-    const paineis = banco
-      .prepare('SELECT id, nome FROM paineis ORDER BY ordem, id')
-      .all() as Array<{ id: number; nome: string }>;
+    const paineis = (await banco
+          .prepare('SELECT id, nome FROM paineis ORDER BY ordem, id')
+          .all()) as Array<{ id: number; nome: string }>;
 
     return {
       agora,
@@ -1160,26 +1164,28 @@ export const rotas: Record<string, Manipulador> = {
    * painéis, um prazo. Quem já tinha linha naquele painel — pedido pendente,
    * acesso vencido, retirado — passa a aprovado com o prazo novo.
    */
-  'POST /api/admin/acessos': (ctx) => {
+  'POST /api/admin/acessos': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = liberarAcessoSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
     const { usuarioId, painelIds, validade } = r.data;
 
-    const conta = banco.prepare('SELECT ativo FROM usuarios WHERE id = ?').get(usuarioId) as
+    const conta = (await banco.prepare('SELECT ativo FROM usuarios WHERE id = ?').get(usuarioId)) as
       | { ativo: number }
       | undefined;
     if (!conta) throw new ErroHttp(404, 'Montador não encontrado.');
     if (!conta.ativo) throw new ErroHttp(400, 'Esta conta está desativada. Reative-a antes de liberar acesso.');
     const nomePainel = banco.prepare('SELECT nome FROM paineis WHERE id = ?');
-    const nomes = painelIds.map((id) => (nomePainel.get(id) as { nome: string } | undefined)?.nome);
+    const nomes = await Promise.all(
+      painelIds.map(async (id) => ((await nomePainel.get(id)) as { nome: string } | undefined)?.nome),
+    );
     if (nomes.some((n) => n === undefined)) throw new ErroHttp(404, 'Painel não encontrado.');
 
     const agora = Date.now();
     const expiraEm = calcularExpiracao(validade, agora);
-    emTransacao(() => {
-      for (const painelId of painelIds) aprovarAcesso(painelId, usuarioId, expiraEm, eu, agora);
-    });
+    await emTransacao(async () => {
+            for (const painelId of painelIds) await aprovarAcesso(painelId, usuarioId, expiraEm, eu, agora);
+          });
 
     return { ok: true, expiraEm };
   },
@@ -1188,20 +1194,20 @@ export const rotas: Record<string, Manipulador> = {
    * Define um prazo novo para um acesso: aprova o pedido pendente, estende o
    * ativo, reativa o vencido ou o retirado. Sempre termina aprovado.
    */
-  'PUT /api/admin/acessos/:id': (ctx) => {
+  'PUT /api/admin/acessos/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = prazoAcessoSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
 
     const id = Number(ctx.params.id);
-    const linha = banco.prepare('SELECT * FROM solicitacoes WHERE id = ?').get(id) as
+    const linha = (await banco.prepare('SELECT * FROM solicitacoes WHERE id = ?').get(id)) as
       | Solicitacao
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Acesso não encontrado.');
 
     const agora = Date.now();
     const expiraEm = calcularExpiracao(r.data.validade, agora);
-    emTransacao(() => aprovarAcesso(linha.painelId, linha.usuarioId, expiraEm, eu, agora));
+    await emTransacao(() => aprovarAcesso(linha.painelId, linha.usuarioId, expiraEm, eu, agora));
 
     return { ok: true, expiraEm };
   },
@@ -1210,10 +1216,10 @@ export const rotas: Record<string, Manipulador> = {
    * Retira o acesso. Num pedido ainda pendente, é a recusa. A linha fica —
    * é o histórico de quem teve acesso — e pode ser reativada depois.
    */
-  'POST /api/admin/acessos/:id/revogar': (ctx) => {
+  'POST /api/admin/acessos/:id/revogar': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const id = Number(ctx.params.id);
-    const linha = banco.prepare('SELECT * FROM solicitacoes WHERE id = ?').get(id) as
+    const linha = (await banco.prepare('SELECT * FROM solicitacoes WHERE id = ?').get(id)) as
       | Solicitacao
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Acesso não encontrado.');
@@ -1223,21 +1229,21 @@ export const rotas: Record<string, Manipulador> = {
       throw new ErroHttp(409, 'Este acesso já está encerrado.');
     }
 
-    emTransacao(() => {
-      banco
-        .prepare(
-          'UPDATE solicitacoes SET status = ?, decididoEm = ?, decididoPor = ? WHERE id = ?',
-        )
-        .run(atual === 'pendente' ? 'recusada' : 'revogada', Date.now(), eu.id, id);
-      registrar({
-        autor: eu,
-        acao: atual === 'pendente' ? 'recusou o pedido de acesso' : 'retirou o acesso',
-        alvoTipo: 'acesso',
-        alvoId: linha.usuarioId,
-        alvo: nomeDaConta(linha.usuarioId),
-        detalhe: nomeDoPainel(linha.painelId),
-      });
-    });
+    await emTransacao(async () => {
+            await banco
+                      .prepare(
+                        'UPDATE solicitacoes SET status = ?, decididoEm = ?, decididoPor = ? WHERE id = ?',
+                      )
+                      .run(atual === 'pendente' ? 'recusada' : 'revogada', Date.now(), eu.id, id);
+            await registrar({
+                      autor: eu,
+                      acao: atual === 'pendente' ? 'recusou o pedido de acesso' : 'retirou o acesso',
+                      alvoTipo: 'acesso',
+                      alvoId: linha.usuarioId,
+                      alvo: await nomeDaConta(linha.usuarioId),
+                      detalhe: await nomeDoPainel(linha.painelId),
+                    });
+          });
 
     return { ok: true };
   },
@@ -1248,10 +1254,10 @@ export const rotas: Record<string, Manipulador> = {
    * apaga daqui: primeiro se retira ou recusa — assim ninguém perde o acesso
    * por um clique no botão errado. O histórico guarda que o registro existiu.
    */
-  'DELETE /api/admin/acessos/:id': (ctx) => {
+  'DELETE /api/admin/acessos/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const id = Number(ctx.params.id);
-    const linha = banco.prepare('SELECT * FROM solicitacoes WHERE id = ?').get(id) as
+    const linha = (await banco.prepare('SELECT * FROM solicitacoes WHERE id = ?').get(id)) as
       | Solicitacao
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Acesso não encontrado.');
@@ -1266,115 +1272,115 @@ export const rotas: Record<string, Manipulador> = {
       );
     }
 
-    emTransacao(() => {
-      banco.prepare('DELETE FROM solicitacoes WHERE id = ?').run(id);
-      registrar({
-        autor: eu,
-        acao: 'excluiu o registro de acesso',
-        alvoTipo: 'acesso',
-        alvoId: linha.usuarioId,
-        alvo: nomeDaConta(linha.usuarioId),
-        detalhe: `${nomeDoPainel(linha.painelId)} — estava ${atual === 'expirada' ? 'expirado' : atual === 'revogada' ? 'retirado' : 'recusado'}`,
-      });
-    });
+    await emTransacao(async () => {
+            await banco.prepare('DELETE FROM solicitacoes WHERE id = ?').run(id);
+            await registrar({
+                      autor: eu,
+                      acao: 'excluiu o registro de acesso',
+                      alvoTipo: 'acesso',
+                      alvoId: linha.usuarioId,
+                      alvo: await nomeDaConta(linha.usuarioId),
+                      detalhe: `${(await nomeDoPainel(linha.painelId))} — estava ${atual === 'expirada' ? 'expirado' : atual === 'revogada' ? 'retirado' : 'recusado'}`,
+                    });
+          });
 
     return { ok: true };
   },
 
   // ------------------------------------------- admin › tipos de checklist
 
-  'POST /api/admin/tipos-checklist': (ctx) => {
+  'POST /api/admin/tipos-checklist': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = tipoChecklistSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
-    const tipo = comErroDeTipo(() => criarTipo(r.data.rotulo));
-    registrar({ autor: eu, acao: 'criou o tipo de checklist', alvoTipo: 'tipo-checklist', alvoId: tipo.id, alvo: tipo.rotulo });
+    const tipo = await comErroDeTipo(() => criarTipo(r.data.rotulo));
+    await registrar({ autor: eu, acao: 'criou o tipo de checklist', alvoTipo: 'tipo-checklist', alvoId: tipo.id, alvo: tipo.rotulo });
     return { tipo };
   },
 
-  'PUT /api/admin/tipos-checklist/:id': (ctx) => {
+  'PUT /api/admin/tipos-checklist/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = tipoChecklistSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
-    const antes = obterTipo(ctx.params.id);
-    const tipo = comErroDeTipo(() => renomearTipo(ctx.params.id, r.data.rotulo));
+    const antes = await obterTipo(ctx.params.id);
+    const tipo = await comErroDeTipo(() => renomearTipo(ctx.params.id, r.data.rotulo));
     if (antes && antes.rotulo !== tipo.rotulo) {
-      registrar({
-        autor: eu,
-        acao: 'renomeou o tipo de checklist',
-        alvoTipo: 'tipo-checklist',
-        alvoId: tipo.id,
-        alvo: tipo.rotulo,
-        detalhe: `${antes.rotulo} → ${tipo.rotulo}`,
-      });
+      await registrar({
+                autor: eu,
+                acao: 'renomeou o tipo de checklist',
+                alvoTipo: 'tipo-checklist',
+                alvoId: tipo.id,
+                alvo: tipo.rotulo,
+                detalhe: `${antes.rotulo} → ${tipo.rotulo}`,
+              });
     }
     return { tipo };
   },
 
-  'DELETE /api/admin/tipos-checklist/:id': (ctx) => {
+  'DELETE /api/admin/tipos-checklist/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    const antes = obterTipo(ctx.params.id);
-    comErroDeTipo(() => excluirTipo(ctx.params.id));
-    registrar({
-      autor: eu,
-      acao: 'excluiu o tipo de checklist',
-      alvoTipo: 'tipo-checklist',
-      alvoId: ctx.params.id,
-      alvo: antes?.rotulo ?? ctx.params.id,
-    });
+    const antes = await obterTipo(ctx.params.id);
+    await comErroDeTipo(() => excluirTipo(ctx.params.id));
+    await registrar({
+            autor: eu,
+            acao: 'excluiu o tipo de checklist',
+            alvoTipo: 'tipo-checklist',
+            alvoId: ctx.params.id,
+            alvo: antes?.rotulo ?? ctx.params.id,
+          });
     return { ok: true };
   },
 
   // ------------------------------------------------ admin › formulários
 
   /** Um checklist com a definição inteira: é o que o editor abre. */
-  'GET /api/admin/formularios/:id': (ctx) => {
+  'GET /api/admin/formularios/:id': async (ctx) => {
     exigirAdmin(ctx);
-    const definicao = obterDefinicao(ctx.params.id);
+    const definicao = await obterDefinicao(ctx.params.id);
     if (!definicao) throw new ErroHttp(404, 'Checklist não encontrado.');
     return { definicao };
   },
 
-  'POST /api/admin/paineis/:id/formularios': (ctx) => {
+  'POST /api/admin/paineis/:id/formularios': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = formularioNovoSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
 
     const painelId = Number(ctx.params.id);
-    const painel = banco
-      .prepare('SELECT id, slug, nome FROM paineis WHERE id = ?')
-      .get(painelId) as { id: number; slug: string; nome: string } | undefined;
+    const painel = (await banco
+          .prepare('SELECT id, slug, nome FROM paineis WHERE id = ?')
+          .get(painelId)) as { id: number; slug: string; nome: string } | undefined;
     if (!painel) throw new ErroHttp(404, 'Painel não encontrado.');
-    if (!obterTipo(r.data.tipo)) throw new ErroHttp(400, 'Tipo de checklist não cadastrado.');
+    if (!(await obterTipo(r.data.tipo))) throw new ErroHttp(400, 'Tipo de checklist não cadastrado.');
 
-    const formulario = criarParaPainel({
-      painelId: painel.id,
-      painelSlug: painel.slug,
-      painelNome: painel.nome,
-      tipo: r.data.tipo,
-      nome: r.data.nome,
-    });
-    registrar({
-      autor: eu,
-      acao: 'criou o checklist',
-      alvoTipo: 'checklist',
-      alvoId: formulario.id,
-      alvo: formulario.nome,
-      detalhe: `Painel ${painel.nome}`,
-    });
+    const formulario = await criarParaPainel({
+          painelId: painel.id,
+          painelSlug: painel.slug,
+          painelNome: painel.nome,
+          tipo: r.data.tipo,
+          nome: r.data.nome,
+        });
+    await registrar({
+            autor: eu,
+            acao: 'criou o checklist',
+            alvoTipo: 'checklist',
+            alvoId: formulario.id,
+            alvo: formulario.nome,
+            detalhe: `Painel ${painel.nome}`,
+          });
     return { formulario };
   },
 
-  'PUT /api/admin/formularios/:id': (ctx) => {
+  'PUT /api/admin/formularios/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const r = formularioSchema.safeParse(ctx.corpo);
     if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
 
     const id = ctx.params.id;
-    if (!formularioExiste(id)) throw new ErroHttp(404, 'Checklist não encontrado.');
+    if (!(await formularioExiste(id))) throw new ErroHttp(404, 'Checklist não encontrado.');
     const enviada = r.data.definicao as { emiteCertificado?: unknown; tipo?: unknown } | null;
-    const anterior = obterDefinicao(id);
-    if (typeof enviada?.tipo === 'string' && enviada.tipo !== anterior?.tipo && !obterTipo(enviada.tipo)) {
+    const anterior = await obterDefinicao(id);
+    if (typeof enviada?.tipo === 'string' && enviada.tipo !== anterior?.tipo && !(await obterTipo(enviada.tipo))) {
       throw new ErroHttp(400, 'Tipo de checklist não cadastrado.');
     }
     // O modelo citado tem de ser um que a administração enviou: o certificado
@@ -1382,7 +1388,7 @@ export const rotas: Record<string, Manipulador> = {
     const modelo = (enviada as { modeloCertificado?: { uid?: unknown } } | null)?.modeloCertificado;
     if (modelo) {
       const uid = typeof modelo.uid === 'string' ? modelo.uid.toLowerCase() : '';
-      if (!banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid)) {
+      if (!(await banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid))) {
         throw new ErroHttp(400, 'O modelo do certificado não foi encontrado. Envie o PDF de novo.');
       }
     }
@@ -1392,40 +1398,40 @@ export const rotas: Record<string, Manipulador> = {
     // um JSON importado de outro painel não sobrescreve o vizinho.
     let formulario;
     try {
-      formulario = salvarDefinicao(id, {
-        ...(r.data.definicao as object),
-        nome: r.data.nome,
-      });
+      formulario = (await salvarDefinicao(id, {
+              ...(r.data.definicao as object),
+              nome: r.data.nome,
+            }));
     } catch (erro) {
       throw new ErroHttp(400, erro instanceof Error ? erro.message : 'Definição inválida.');
     }
 
-    definirAtivo(id, r.data.ativo);
+    await definirAtivo(id, r.data.ativo);
     // O editor grava a cada pausa: as gravações seguidas da mesma pessoa
     // viram uma linha só no histórico.
-    registrar(
-      {
-        autor: eu,
-        acao: 'editou o checklist',
-        alvoTipo: 'checklist',
-        alvoId: id,
-        alvo: formulario.nome,
-        detalhe: `${plural(formulario.etapas, 'verificação', 'verificações')}${r.data.ativo ? '' : ' · desativado para os montadores'}`,
-      },
-      true,
-    );
+    await registrar(
+            {
+              autor: eu,
+              acao: 'editou o checklist',
+              alvoTipo: 'checklist',
+              alvoId: id,
+              alvo: formulario.nome,
+              detalhe: `${plural(formulario.etapas, 'verificação', 'verificações')}${r.data.ativo ? '' : ' · desativado para os montadores'}`,
+            },
+            true,
+          );
     return { formulario };
   },
 
-  'DELETE /api/admin/formularios/:id': (ctx) => {
+  'DELETE /api/admin/formularios/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    const nome = obterDefinicao(ctx.params.id)?.nome ?? ctx.params.id;
+    const nome = (await obterDefinicao(ctx.params.id))?.nome ?? ctx.params.id;
     // O que os montadores já preencheram vive no aparelho deles, referenciado
     // por `formId`, e não é tocado aqui.
-    if (!excluirFormulario(ctx.params.id)) {
+    if (!(await excluirFormulario(ctx.params.id))) {
       throw new ErroHttp(404, 'Checklist não encontrado.');
     }
-    registrar({ autor: eu, acao: 'excluiu o checklist', alvoTipo: 'checklist', alvoId: ctx.params.id, alvo: nome });
+    await registrar({ autor: eu, acao: 'excluiu o checklist', alvoTipo: 'checklist', alvoId: ctx.params.id, alvo: nome });
     return { ok: true };
   },
 };

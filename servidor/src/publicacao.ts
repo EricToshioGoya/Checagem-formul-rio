@@ -1,11 +1,10 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { plural } from '../../compartilhado/plural';
-import { banco } from './banco';
-import { ADMIN_INICIAL } from './admin';
-import { configuracaoBackup, listarBackups } from './backup';
-import { situacaoAvisos } from './avisos';
-import { CONFIAR_PROXY, HTTPS_ATIVO, NO_CODESPACES, PASTA_APP } from './configuracao';
+import { plural } from '../../compartilhado/plural.js';
+import { banco } from './banco.js';
+import { ADMIN_INICIAL } from './admin.js';
+import { situacaoAvisos } from './avisos.js';
+import { CONFIAR_PROXY, HTTPS_ATIVO, NO_CODESPACES, PASTA_APP } from './configuracao.js';
 
 /**
  * "Pronto para publicar?": a lista do que falta antes de pôr o sistema no ar
@@ -21,8 +20,8 @@ export interface ItemPublicacao {
 /** Domínios e nomes que só aparecem em conta de teste. */
 const PARECE_TESTE = /(@[^@]*\.(local|test|example|invalid)$)|(@(example|exemplo|x)\.com$)|(^teste|\.teste@|teste\.)/i;
 
-function contasDeTeste(): string[] {
-  return (banco.prepare('SELECT email FROM usuarios ORDER BY email').all() as Array<{ email: string }>)
+async function contasDeTeste(): Promise<string[]> {
+  return ((await banco.prepare('SELECT email FROM usuarios ORDER BY email').all()) as Array<{ email: string }>)
     .map((u) => u.email)
     .filter((email) => PARECE_TESTE.test(email));
 }
@@ -35,10 +34,10 @@ function maisRecente(caminho: string): number {
   return readdirSync(caminho).reduce((maior, nome) => Math.max(maior, maisRecente(join(caminho, nome))), 0);
 }
 
-export function verificarPublicacao(): ItemPublicacao[] {
+export async function verificarPublicacao(): Promise<ItemPublicacao[]> {
   const itens: ItemPublicacao[] = [];
 
-  const teste = contasDeTeste();
+  const teste = await contasDeTeste();
   itens.push({
     item: 'Contas de teste removidas',
     ok: teste.length === 0,
@@ -47,9 +46,9 @@ export function verificarPublicacao(): ItemPublicacao[] {
       : 'Nenhuma conta com e-mail de teste.',
   });
 
-  const admin = banco
-    .prepare("SELECT ativo FROM usuarios WHERE email = ? AND papel = 'admin'")
-    .get(ADMIN_INICIAL) as { ativo: number } | undefined;
+  const admin = (await banco
+      .prepare("SELECT ativo FROM usuarios WHERE email = ? AND papel = 'admin'")
+      .get(ADMIN_INICIAL)) as { ativo: number } | undefined;
   itens.push({
     item: 'Administrador principal com conta',
     ok: Boolean(admin?.ativo),
@@ -58,25 +57,32 @@ export function verificarPublicacao(): ItemPublicacao[] {
       : `A conta ${ADMIN_INICIAL} ainda não existe ou não é administradora: crie-a antes de divulgar o endereço.`,
   });
 
-  const indice = join(PASTA_APP, 'index.html');
-  const compilado = existsSync(indice) ? statSync(indice).mtimeMs : 0;
-  const fontes = Math.max(
-    ...['src', 'public', 'compartilhado', 'index.html', 'vite.config.ts'].map(maisRecente),
-  );
-  itens.push({
-    item: 'Aplicativo compilado e atualizado',
-    ok: compilado > 0 && compilado >= fontes,
-    detalhe: !compilado
-      ? `Não há ${indice}: rode "npm run build".`
-      : compilado < fontes
-        ? `O código mudou depois do último build: rode "npm run build".`
-        : `${indice} está em dia com o código.`,
-  });
+  if (process.env.VERCEL) {
+    // O Vercel compila e publica a cada deploy: não há pasta local para conferir.
+    itens.push({ item: 'Aplicativo compilado e atualizado', ok: true, detalhe: 'Publicado pelo Vercel a cada deploy.' });
+  } else {
+    const indice = join(PASTA_APP, 'index.html');
+    const compilado = existsSync(indice) ? statSync(indice).mtimeMs : 0;
+    const fontes = Math.max(
+      ...['src', 'public', 'compartilhado', 'index.html', 'vite.config.ts'].map(maisRecente),
+    );
+    itens.push({
+      item: 'Aplicativo compilado e atualizado',
+      ok: compilado > 0 && compilado >= fontes,
+      detalhe: !compilado
+        ? `Não há ${indice}: rode "npm run build".`
+        : compilado < fontes
+          ? `O código mudou depois do último build: rode "npm run build".`
+          : `${indice} está em dia com o código.`,
+    });
+  }
 
   itens.push({
     item: 'HTTPS',
-    ok: HTTPS_ATIVO || CONFIAR_PROXY > 0,
-    detalhe: HTTPS_ATIVO
+    ok: HTTPS_ATIVO || CONFIAR_PROXY > 0 || Boolean(process.env.VERCEL),
+    detalhe: process.env.VERCEL
+      ? 'O Vercel entrega o endereço em HTTPS.'
+      : HTTPS_ATIVO
       ? 'O servidor atende em HTTPS (certificado próprio).'
       : NO_CODESPACES && CONFIAR_PROXY > 0
         ? 'No Codespaces: o GitHub entrega o endereço público em HTTPS.'
@@ -85,7 +91,7 @@ export function verificarPublicacao(): ItemPublicacao[] {
         : 'Sem HTTPS. Coloque um proxy com HTTPS na frente (ex.: Caddy) e defina CONFIAR_PROXY=1, ou use HTTPS_CERTIFICADO e HTTPS_CHAVE.',
   });
 
-  const avisos = situacaoAvisos();
+  const avisos = await situacaoAvisos();
   itens.push({
     item: 'Avisos de pedidos',
     ok: avisos.email.configurado || avisos.webhook.configurado,
@@ -102,19 +108,6 @@ export function verificarPublicacao(): ItemPublicacao[] {
     detalhe: avisos.linkApp
       ? `Os avisos levam a ${avisos.linkApp}.`
       : 'Sem APP_URL, os avisos chegam sem o link para a tela certa.',
-  });
-
-  const backup = configuracaoBackup();
-  const ultimo = listarBackups()[0];
-  const recente = ultimo && Date.now() - ultimo.criadoEm < 26 * 3_600_000;
-  itens.push({
-    item: 'Backup diário',
-    ok: !backup.desligado && Boolean(recente),
-    detalhe: backup.desligado
-      ? 'Desligado (BACKUP_DESLIGADO=1).'
-      : recente
-        ? `Último: ${ultimo.arquivo}, guardados por ${backup.dias} dias em ${backup.pasta}. Copie essa pasta para fora do servidor.`
-        : 'Nenhum backup nas últimas 26 horas.',
   });
 
   return itens;

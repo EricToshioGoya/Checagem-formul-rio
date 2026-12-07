@@ -1,6 +1,6 @@
-import { UID } from './midias';
-import { ehMimeDeVideo, MIMES_VIDEO, TAMANHO_MAXIMO_VIDEO } from '../../compartilhado/midias';
-import { PADRAO_ID_TIPO } from '../../compartilhado/tiposChecklist';
+import { UID } from './midias.js';
+import { ehMimeDeVideo, MIMES_VIDEO, TAMANHO_MAXIMO_VIDEO } from '../../compartilhado/midias.js';
+import { PADRAO_ID_TIPO } from '../../compartilhado/tiposChecklist.js';
 import { z } from 'zod';
 
 /**

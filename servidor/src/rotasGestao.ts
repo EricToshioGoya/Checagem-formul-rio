@@ -1,21 +1,14 @@
-import { percentualDe } from '../../compartilhado/progresso';
-import { banco, statusEfetivo, type StatusSolicitacao, type Usuario } from './banco';
-import { registrar, type TipoAlvo } from './auditoria';
-import { avisar, processarFila, situacaoAvisos } from './avisos';
-import {
-  configuracaoBackup,
-  fazerBackup,
-  listarBackups,
-  situacaoArmazenamento,
-  verificarIntegridade,
-} from './backup';
-import { desativarConta, excluirConta, paineisComoResponsavel, reativarConta } from './contas';
-import { detalheDoDocumento } from './andamento';
-import type { DocumentoProjeto } from './esquemas';
-import { uidValido } from './midias';
-import { lerPagina, padraoBusca } from './paginacao';
-import { verificarPublicacao } from './publicacao';
-import { ErroHttp, exigirAdmin, type Contexto } from './rotas';
+import { percentualDe } from '../../compartilhado/progresso.js';
+import { banco, statusEfetivo, type StatusSolicitacao, type Usuario } from './banco.js';
+import { registrar, type TipoAlvo } from './auditoria.js';
+import { avisar, processarFila, situacaoAvisos } from './avisos.js';
+import { desativarConta, excluirConta, paineisComoResponsavel, reativarConta } from './contas.js';
+import { detalheDoDocumento } from './andamento.js';
+import type { DocumentoProjeto } from './esquemas.js';
+import { uidValido } from './midias.js';
+import { lerPagina, padraoBusca } from './paginacao.js';
+import { verificarPublicacao } from './publicacao.js';
+import { ErroHttp, exigirAdmin, type Contexto } from './rotas.js';
 
 /**
  * Gestão: contas (desativar e excluir), histórico, a tela Sistema (backup,
@@ -24,10 +17,10 @@ import { ErroHttp, exigirAdmin, type Contexto } from './rotas';
 
 type Manipulador = (ctx: Contexto) => unknown;
 
-function contaAlvo(ctx: Contexto, eu: Usuario): Usuario {
+async function contaAlvo(ctx: Contexto, eu: Usuario): Promise<Usuario> {
   const id = Number(ctx.params.id);
   if (id === eu.id) throw new ErroHttp(400, 'Você não pode fazer isso com a própria conta.');
-  const conta = banco.prepare('SELECT * FROM usuarios WHERE id = ?').get(id) as Usuario | undefined;
+  const conta = (await banco.prepare('SELECT * FROM usuarios WHERE id = ?').get(id)) as Usuario | undefined;
   if (!conta) throw new ErroHttp(404, 'Conta não encontrada.');
   return conta;
 }
@@ -44,7 +37,7 @@ const FILTROS_HISTORICO: Record<string, TipoAlvo[]> = {
 export const rotasGestao: Record<string, Manipulador> = {
   // ------------------------------------------------------------ contas
 
-  'GET /api/admin/contas': (ctx) => {
+  'GET /api/admin/contas': async (ctx) => {
     exigirAdmin(ctx);
     const agora = Date.now();
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
@@ -63,11 +56,11 @@ export const rotasGestao: Record<string, Manipulador> = {
     const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
 
     const total = Number(
-      (banco.prepare(`SELECT COUNT(*) AS n FROM usuarios u ${onde}`).get(...valores) as { n: number }).n,
+      ((await banco.prepare(`SELECT COUNT(*) AS n FROM usuarios u ${onde}`).get(...valores)) as { n: number }).n,
     );
-    const linhas = banco
-      .prepare(
-        `SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.criadoEm, u.desativadoEm, u.ultimoAcessoEm,
+    const linhas = (await banco
+          .prepare(
+            `SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.criadoEm, u.desativadoEm, u.ultimoAcessoEm,
                 (SELECT COUNT(*) FROM solicitacoes s
                   WHERE s.usuarioId = u.id AND s.status = 'aprovada'
                     AND (s.expiraEm IS NULL OR s.expiraEm > ?)) AS acessosAtivos,
@@ -76,19 +69,19 @@ export const rotasGestao: Record<string, Manipulador> = {
            FROM usuarios u ${onde}
           ORDER BY u.ativo DESC, lower(u.nome)
           LIMIT ? OFFSET ?`,
-      )
-      .all(agora, ...valores, porPagina, deslocamento) as Array<Record<string, unknown>>;
+          )
+          .all(agora, ...valores, porPagina, deslocamento)) as Array<Record<string, unknown>>;
 
-    const contar = (sql: string) => Number((banco.prepare(sql).get() as { n: number }).n);
+    const contar = async (sql: string) => Number(((await banco.prepare(sql).get()) as { n: number }).n);
     return {
       pagina,
       porPagina,
       total,
       contagem: {
-        todas: contar('SELECT COUNT(*) AS n FROM usuarios'),
-        ativas: contar('SELECT COUNT(*) AS n FROM usuarios WHERE ativo = 1'),
-        desativadas: contar('SELECT COUNT(*) AS n FROM usuarios WHERE ativo = 0'),
-        admins: contar("SELECT COUNT(*) AS n FROM usuarios WHERE papel = 'admin'"),
+        todas: await contar('SELECT COUNT(*) AS n FROM usuarios'),
+        ativas: await contar('SELECT COUNT(*) AS n FROM usuarios WHERE ativo = 1'),
+        desativadas: await contar('SELECT COUNT(*) AS n FROM usuarios WHERE ativo = 0'),
+        admins: await contar("SELECT COUNT(*) AS n FROM usuarios WHERE papel = 'admin'"),
       },
       contas: linhas.map((l) => ({
         id: Number(l.id),
@@ -107,50 +100,50 @@ export const rotasGestao: Record<string, Manipulador> = {
   },
 
   /** O que some junto com a conta — a tela mostra antes de pedir a confirmação. */
-  'GET /api/admin/contas/:id/exclusao': (ctx) => {
+  'GET /api/admin/contas/:id/exclusao': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    const conta = contaAlvo(ctx, eu);
-    const contar = (sql: string) => Number((banco.prepare(sql).get(conta.id) as { n: number }).n);
+    const conta = await contaAlvo(ctx, eu);
+    const contar = async (sql: string) => Number(((await banco.prepare(sql).get(conta.id)) as { n: number }).n);
     return {
-      paineisComoResponsavel: paineisComoResponsavel(conta.email),
-      acessos: contar('SELECT COUNT(*) AS n FROM solicitacoes WHERE usuarioId = ?'),
-      projetos: contar('SELECT COUNT(*) AS n FROM sync_projetos WHERE usuarioId = ?'),
-      fotos: contar('SELECT COUNT(*) AS n FROM sync_midias WHERE usuarioId = ?'),
+      paineisComoResponsavel: await paineisComoResponsavel(conta.email),
+      acessos: await contar('SELECT COUNT(*) AS n FROM solicitacoes WHERE usuarioId = ?'),
+      projetos: await contar('SELECT COUNT(*) AS n FROM sync_projetos WHERE usuarioId = ?'),
+      fotos: await contar('SELECT COUNT(*) AS n FROM sync_midias WHERE usuarioId = ?'),
     };
   },
 
-  'POST /api/admin/contas/:id/desativar': (ctx) => {
+  'POST /api/admin/contas/:id/desativar': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    desativarConta(contaAlvo(ctx, eu).id, eu);
+    await desativarConta((await contaAlvo(ctx, eu)).id, eu);
     return { ok: true };
   },
 
-  'POST /api/admin/contas/:id/reativar': (ctx) => {
+  'POST /api/admin/contas/:id/reativar': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    reativarConta(contaAlvo(ctx, eu).id, eu);
+    await reativarConta((await contaAlvo(ctx, eu)).id, eu);
     return { ok: true };
   },
 
-  'DELETE /api/admin/contas/:id': (ctx) => {
+  'DELETE /api/admin/contas/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    return { ok: true, ...excluirConta(contaAlvo(ctx, eu).id, eu) };
+    return { ok: true, ...(await excluirConta((await contaAlvo(ctx, eu)).id, eu)) };
   },
 
   /** Situação de uma conta em cada painel: o modal mostra "já tem acesso até…". */
-  'GET /api/admin/usuarios/:id/acessos': (ctx) => {
+  'GET /api/admin/usuarios/:id/acessos': async (ctx) => {
     exigirAdmin(ctx);
     const id = Number(ctx.params.id);
-    const conta = banco.prepare('SELECT email FROM usuarios WHERE id = ?').get(id) as
+    const conta = (await banco.prepare('SELECT email FROM usuarios WHERE id = ?').get(id)) as
       | { email: string }
       | undefined;
     if (!conta) throw new ErroHttp(404, 'Conta não encontrada.');
     const agora = Date.now();
-    const acessos = banco
-      .prepare('SELECT painelId, status, expiraEm FROM solicitacoes WHERE usuarioId = ?')
-      .all(id) as Array<{ painelId: number; status: StatusSolicitacao; expiraEm: number | null }>;
-    const responsavel = banco
-      .prepare('SELECT painelId FROM painel_responsaveis WHERE email = ?')
-      .all(conta.email) as Array<{ painelId: number }>;
+    const acessos = (await banco
+          .prepare('SELECT painelId, status, expiraEm FROM solicitacoes WHERE usuarioId = ?')
+          .all(id)) as Array<{ painelId: number; status: StatusSolicitacao; expiraEm: number | null }>;
+    const responsavel = (await banco
+          .prepare('SELECT painelId FROM painel_responsaveis WHERE email = ?')
+          .all(conta.email)) as Array<{ painelId: number }>;
     return {
       acessos: acessos.map((a) => ({
         painelId: Number(a.painelId),
@@ -163,7 +156,7 @@ export const rotasGestao: Record<string, Manipulador> = {
 
   // ---------------------------------------------------------- histórico
 
-  'GET /api/admin/auditoria': (ctx) => {
+  'GET /api/admin/auditoria': async (ctx) => {
     exigirAdmin(ctx);
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 30);
     const tipos = FILTROS_HISTORICO[ctx.consulta.get('tipo') ?? ''] ?? null;
@@ -184,14 +177,14 @@ export const rotasGestao: Record<string, Manipulador> = {
     }
     const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
     const total = Number(
-      (banco.prepare(`SELECT COUNT(*) AS n FROM auditoria ${onde}`).get(...valores) as { n: number }).n,
+      ((await banco.prepare(`SELECT COUNT(*) AS n FROM auditoria ${onde}`).get(...valores)) as { n: number }).n,
     );
-    const linhas = banco
-      .prepare(
-        `SELECT id, em, autorNome, acao, alvoTipo, alvo, detalhe FROM auditoria ${onde}
+    const linhas = (await banco
+          .prepare(
+            `SELECT id, em, autorNome, acao, alvoTipo, alvo, detalhe FROM auditoria ${onde}
           ORDER BY em DESC, id DESC LIMIT ? OFFSET ?`,
-      )
-      .all(...valores, porPagina, deslocamento) as Array<Record<string, unknown>>;
+          )
+          .all(...valores, porPagina, deslocamento)) as Array<Record<string, unknown>>;
     return {
       pagina,
       porPagina,
@@ -210,55 +203,31 @@ export const rotasGestao: Record<string, Manipulador> = {
 
   // ------------------------------------------------------------ sistema
 
-  'GET /api/admin/sistema': (ctx) => {
+  'GET /api/admin/sistema': async (ctx) => {
     exigirAdmin(ctx);
     return {
-      avisos: situacaoAvisos(),
-      backup: { ...configuracaoBackup(), recentes: listarBackups().slice(0, 8) },
-      armazenamento: situacaoArmazenamento(),
-      publicacao: verificarPublicacao(),
+      avisos: await situacaoAvisos(),
+      publicacao: await verificarPublicacao(),
     };
-  },
-
-  /** Confere agora todos os documentos guardados e repara o que puder. */
-  'POST /api/admin/sistema/verificacao': async (ctx) => {
-    const eu = exigirAdmin(ctx);
-    const resultado = await verificarIntegridade();
-    registrar({
-      autor: eu,
-      acao: 'verificou a integridade dos documentos',
-      alvoTipo: 'sistema',
-      alvo: 'Documentos',
-      detalhe: `${resultado.conferidos} de ${resultado.documentos} íntegro(s); ${resultado.reparados} reparo(s); ${resultado.semReparo} sem reparo`,
-    });
-    return { verificacao: resultado, armazenamento: situacaoArmazenamento() };
-  },
-
-  'POST /api/admin/sistema/backup': (ctx) => {
-    const eu = exigirAdmin(ctx);
-    const feito = fazerBackup('manual');
-    if (!feito) throw new ErroHttp(409, 'Já houve um backup neste mesmo segundo. Tente de novo.');
-    registrar({ autor: eu, acao: 'fez um backup manual', alvoTipo: 'sistema', alvo: feito.arquivo });
-    return { backup: feito };
   },
 
   /** Manda um aviso de teste para o administrador e para o webhook. */
   'POST /api/admin/sistema/aviso-teste': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    const situacao = situacaoAvisos();
+    const situacao = await situacaoAvisos();
     if (!situacao.email.configurado && !situacao.webhook.configurado) {
       throw new ErroHttp(400, 'Nenhum canal de aviso configurado (SMTP_* ou AVISO_WEBHOOK_URL).');
     }
-    avisar({
-      assunto: 'Aviso de teste — Verificação de Montagem',
-      texto: `Teste pedido por ${eu.nome}. Se esta mensagem chegou, os avisos de pedidos novos estão funcionando.`,
-      emails: [eu.email],
-      rota: '#/admin?aba=sistema',
-    });
+    await avisar({
+            assunto: 'Aviso de teste — Verificação de Montagem',
+            texto: `Teste pedido por ${eu.nome}. Se esta mensagem chegou, os avisos de pedidos novos estão funcionando.`,
+            emails: [eu.email],
+            rota: '#/admin?aba=sistema',
+          });
     // Tenta enviar já, para a tela mostrar o resultado sem esperar a fila.
     await processarFila();
-    registrar({ autor: eu, acao: 'enviou um aviso de teste', alvoTipo: 'sistema', alvo: 'Avisos' });
-    return { avisos: situacaoAvisos() };
+    await registrar({ autor: eu, acao: 'enviou um aviso de teste', alvoTipo: 'sistema', alvo: 'Avisos' });
+    return { avisos: await situacaoAvisos() };
   },
 
   // --------------------------------------------------------- andamento
@@ -268,16 +237,16 @@ export const rotasGestao: Record<string, Manipulador> = {
    * Entra quem tem acesso valendo e quem já sincronizou algo — quem tem
    * acesso e nunca enviou aparece em 0%.
    */
-  'GET /api/andamento': (ctx) => {
+  'GET /api/andamento': async (ctx) => {
     exigirAdmin(ctx);
-    let ids = (banco.prepare('SELECT id FROM paineis').all() as Array<{ id: number }>).map((p) =>
+    let ids = ((await banco.prepare('SELECT id FROM paineis').all()) as Array<{ id: number }>).map((p) =>
       Number(p.id),
     );
     const painelFiltro = Number(ctx.consulta.get('painel')) || null;
     if (painelFiltro) ids = ids.filter((id) => id === painelFiltro);
 
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
-    const paineis = banco.prepare('SELECT id, nome FROM paineis ORDER BY ordem, id').all() as Array<{
+    const paineis = (await banco.prepare('SELECT id, nome FROM paineis ORDER BY ordem, id').all()) as Array<{
       id: number;
       nome: string;
     }>;
@@ -296,11 +265,11 @@ export const rotasGestao: Record<string, Manipulador> = {
         LEFT JOIN sync_projetos sp ON sp.painelId = b.painelId AND sp.usuarioId = b.usuarioId
        WHERE b.painelId IN (${marcadores})`;
     const total = Number(
-      (banco.prepare(`SELECT COUNT(*) AS n ${base}`).get(agora, ...ids) as { n: number }).n,
+      ((await banco.prepare(`SELECT COUNT(*) AS n ${base}`).get(agora, ...ids)) as { n: number }).n,
     );
-    const linhas = banco
-      .prepare(
-        `SELECT p.id AS painelId, p.nome AS painelNome, u.id AS usuarioId, u.nome, u.email,
+    const linhas = (await banco
+          .prepare(
+            `SELECT p.id AS painelId, p.nome AS painelNome, u.id AS usuarioId, u.nome, u.email,
                 sp.total, sp.respondidas, sp.enviadoEm, sp.alteradoEm, sp.empresa, sp.qtdTags,
                 sp.projetoUid, sp.nomeProjeto
            ${base}
@@ -308,8 +277,8 @@ export const rotasGestao: Record<string, Manipulador> = {
           -- empate deixaria a paginação repetir ou pular linha.
           ORDER BY p.ordem, p.id, lower(u.nome), u.id, lower(sp.nomeProjeto), sp.id
           LIMIT ? OFFSET ?`,
-      )
-      .all(agora, ...ids, porPagina, deslocamento) as Array<Record<string, unknown>>;
+          )
+          .all(agora, ...ids, porPagina, deslocamento)) as Array<Record<string, unknown>>;
 
     return {
       pagina,
@@ -343,25 +312,25 @@ export const rotasGestao: Record<string, Manipulador> = {
    * respondido (só administradores). O projeto é lido do que o
    * montador sincronizou, então reflete o último envio do aparelho.
    */
-  'GET /api/andamento/:usuarioId/:projetoUid': (ctx) => {
+  'GET /api/andamento/:usuarioId/:projetoUid': async (ctx) => {
     exigirAdmin(ctx);
     const usuarioId = Number(ctx.params.usuarioId);
     const projetoUid = ctx.params.projetoUid.toLowerCase();
     if (!Number.isInteger(usuarioId) || !uidValido(projetoUid)) {
       throw new ErroHttp(400, 'Projeto inválido.');
     }
-    const linha = banco
-      .prepare(
-        'SELECT painelId, documento, enviadoEm FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?',
-      )
-      .get(usuarioId, projetoUid) as
+    const linha = (await banco
+          .prepare(
+            'SELECT painelId, documento, enviadoEm FROM sync_projetos WHERE usuarioId = ? AND projetoUid = ?',
+          )
+          .get(usuarioId, projetoUid)) as
       | { painelId: number; documento: string; enviadoEm: number }
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Projeto não encontrado.');
     const documento = JSON.parse(linha.documento) as DocumentoProjeto;
     return {
       enviadoEm: Number(linha.enviadoEm),
-      tags: detalheDoDocumento(Number(linha.painelId), documento),
+      tags: await detalheDoDocumento(Number(linha.painelId), documento),
     };
   },
 };

@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import net from 'node:net';
 import { hostname } from 'node:os';
 import tls from 'node:tls';
-import { banco } from './banco';
-import { URL_PUBLICA } from './configuracao';
+import { waitUntil } from '@vercel/functions';
+import { banco } from './banco.js';
+import { URL_PUBLICA } from './configuracao.js';
 
 /**
  * Avisos de pedidos novos — de acesso a painel e para ser administrador —
@@ -79,7 +80,7 @@ interface Aviso {
  * Enfileira um aviso para os e-mails indicados e para o webhook. `rota` é o
  * trecho depois do endereço do aplicativo, como `#/aprovacoes`.
  */
-export function avisar(aviso: { assunto: string; texto: string; emails: string[]; rota?: string }): void {
+export async function avisar(aviso: { assunto: string; texto: string; emails: string[]; rota?: string }): Promise<void> {
   const smtp = configSmtp();
   const webhook = configWebhook();
   if (!smtp && !webhook) return;
@@ -92,10 +93,10 @@ export function avisar(aviso: { assunto: string; texto: string; emails: string[]
   );
   if (smtp) {
     for (const email of new Set(aviso.emails.map((e) => e.toLowerCase()))) {
-      inserir.run('email', email, aviso.assunto, corpo, agora, agora);
+      await inserir.run('email', email, aviso.assunto, corpo, agora, agora);
     }
   }
-  if (webhook) inserir.run('webhook', 'webhook', aviso.assunto, corpo, agora, agora);
+  if (webhook) await inserir.run('webhook', 'webhook', aviso.assunto, corpo, agora, agora);
   agendarEnvio();
 }
 
@@ -104,6 +105,13 @@ let temporizador: NodeJS.Timeout | undefined;
 
 /** Pede uma passada na fila logo depois da resposta atual sair. */
 export function agendarEnvio(atrasoMs = 50): void {
+  // No Vercel a função congela quando a resposta sai e um temporizador nunca
+  // dispararia: `waitUntil` a mantém viva até a fila ser processada. O que
+  // falhar é tentado de novo pelo cron diário.
+  if (process.env.VERCEL) {
+    waitUntil(processarFila().catch((erro) => console.error('Falha ao enviar avisos', erro)));
+    return;
+  }
   clearTimeout(temporizador);
   temporizador = setTimeout(() => void processarFila(), atrasoMs);
   temporizador.unref();
@@ -115,13 +123,13 @@ export async function processarFila(): Promise<void> {
   enviando = true;
   try {
     const agora = Date.now();
-    const pendentes = banco
-      .prepare(
-        `SELECT id, canal, destino, assunto, texto, tentativas FROM avisos
+    const pendentes = (await banco
+          .prepare(
+            `SELECT id, canal, destino, assunto, texto, tentativas FROM avisos
           WHERE enviadoEm IS NULL AND tentativas < ? AND proximaEm <= ?
           ORDER BY id LIMIT 20`,
-      )
-      .all(MAX_TENTATIVAS, agora) as unknown as Aviso[];
+          )
+          .all(MAX_TENTATIVAS, agora)) as unknown as Aviso[];
 
     for (const aviso of pendentes) {
       try {
@@ -134,20 +142,20 @@ export async function processarFila(): Promise<void> {
           if (!webhook) throw new Error('Webhook deixou de estar configurado.');
           await enviarWebhook(webhook, aviso.assunto, aviso.texto);
         }
-        banco
-          .prepare('UPDATE avisos SET enviadoEm = ?, tentativas = tentativas + 1, erro = NULL WHERE id = ?')
-          .run(Date.now(), aviso.id);
+        await banco
+                    .prepare('UPDATE avisos SET enviadoEm = ?, tentativas = tentativas + 1, erro = NULL WHERE id = ?')
+                    .run(Date.now(), aviso.id);
       } catch (erro) {
         const tentativas = aviso.tentativas + 1;
         const espera = ESPERAS_MS[Math.min(tentativas - 1, ESPERAS_MS.length - 1)];
-        banco
-          .prepare('UPDATE avisos SET tentativas = ?, erro = ?, proximaEm = ? WHERE id = ?')
-          .run(
-            tentativas,
-            (erro instanceof Error ? erro.message : String(erro)).slice(0, 300),
-            Date.now() + espera,
-            aviso.id,
-          );
+        await banco
+                    .prepare('UPDATE avisos SET tentativas = ?, erro = ?, proximaEm = ? WHERE id = ?')
+                    .run(
+                      tentativas,
+                      (erro instanceof Error ? erro.message : String(erro)).slice(0, 300),
+                      Date.now() + espera,
+                      aviso.id,
+                    );
       }
     }
   } finally {
@@ -156,29 +164,29 @@ export async function processarFila(): Promise<void> {
 }
 
 /** Avisos enviados há mais de 90 dias saem da fila. */
-export function limparAvisosAntigos(): void {
-  banco.prepare('DELETE FROM avisos WHERE criadoEm < ?').run(Date.now() - 90 * 86_400_000);
+export async function limparAvisosAntigos(): Promise<void> {
+  await banco.prepare('DELETE FROM avisos WHERE criadoEm < ?').run(Date.now() - 90 * 86_400_000);
 }
 
 /** O que a tela Sistema mostra: canais configurados e os últimos avisos. */
-export function situacaoAvisos() {
+export async function situacaoAvisos() {
   const smtp = configSmtp();
   const webhook = configWebhook();
-  const contar = (sql: string) => Number((banco.prepare(sql).get() as { n: number }).n);
-  const recentes = banco
-    .prepare(
-      `SELECT id, canal, destino, assunto, criadoEm, enviadoEm, tentativas, erro
+  const contar = async (sql: string) => Number(((await banco.prepare(sql).get()) as { n: number }).n);
+  const recentes = (await banco
+      .prepare(
+        `SELECT id, canal, destino, assunto, criadoEm, enviadoEm, tentativas, erro
          FROM avisos ORDER BY id DESC LIMIT 15`,
-    )
-    .all() as Array<Record<string, unknown>>;
+      )
+      .all()) as Array<Record<string, unknown>>;
   return {
     email: smtp ? { configurado: true, servidor: `${smtp.host}:${smtp.porta}` } : { configurado: false },
     webhook: webhook
       ? { configurado: true, destino: new URL(webhook.url).hostname, formato: webhook.formato }
       : { configurado: false },
     linkApp: urlApp() || null,
-    pendentes: contar('SELECT COUNT(*) AS n FROM avisos WHERE enviadoEm IS NULL AND tentativas < 6'),
-    falharam: contar('SELECT COUNT(*) AS n FROM avisos WHERE enviadoEm IS NULL AND tentativas >= 6'),
+    pendentes: await contar('SELECT COUNT(*) AS n FROM avisos WHERE enviadoEm IS NULL AND tentativas < 6'),
+    falharam: await contar('SELECT COUNT(*) AS n FROM avisos WHERE enviadoEm IS NULL AND tentativas >= 6'),
     recentes: recentes.map((r) => ({
       id: Number(r.id),
       canal: r.canal as 'email' | 'webhook',
@@ -275,7 +283,7 @@ function criarLeitor(inicial: net.Socket) {
   ligar(inicial);
 
   return {
-    proxima(): Promise<{ codigo: number; texto: string }> {
+    async proxima(): Promise<{ codigo: number; texto: string }> {
       if (prontas.length) return Promise.resolve(prontas.shift()!);
       if (falha) return Promise.reject(falha);
       return new Promise((resolver, rejeitar) => {

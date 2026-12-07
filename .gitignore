@@ -25,3 +25,4 @@ servidor/.env
 
 # Saída da bateria de verificação
 saida-testes/
+.vercel

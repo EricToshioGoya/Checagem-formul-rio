@@ -513,49 +513,7 @@ export interface SituacaoAvisos {
   recentes: AvisoRecente[];
 }
 
-export interface DestinoBackup {
-  rotulo: string;
-  caminho: string;
-  /** Destino de `BACKUP_DESTINOS` (outro disco ou rede), e não a pasta local. */
-  externo: boolean;
-  /** Fica no mesmo disco dos dados: não protege contra a falha desse disco. */
-  mesmoDisco: boolean;
-  espaco: { livre: number; total: number } | null;
-  ultimaRodada: { em: number; ok: boolean; resumo: unknown } | null;
-  ultimoSucesso: number | null;
-}
-
-export interface ResultadoVerificacao {
-  ok: boolean;
-  iniciadoEm: number;
-  concluidoEm: number;
-  bancoIntegro: boolean;
-  problemasBanco: string[];
-  documentos: number;
-  conferidos: number;
-  copiasConferidas: number;
-  reparados: number;
-  semReparo: number;
-  copiasComFalha: number;
-  problemas: Array<{ uid: string; onde: string; problema: 'ausente' | 'corrompido'; reparado: boolean }>;
-}
-
-export interface SituacaoArmazenamento {
-  destinos: DestinoBackup[];
-  verificacao: { em: number; ok: boolean; resumo: unknown } | null;
-  documentos: { pdfs: number; certificados: number; fotos: number; comProblema: number };
-  alertas: Array<{ nivel: 'erro' | 'aviso'; mensagem: string }>;
-}
-
 export interface SituacaoSistema {
   avisos: SituacaoAvisos;
-  backup: {
-    pasta: string;
-    dias: number;
-    desligado: boolean;
-    destinos?: string[];
-    recentes: Array<{ arquivo: string; tamanho: number; criadoEm: number }>;
-  };
-  armazenamento?: SituacaoArmazenamento;
   publicacao: ItemPublicacao[];
 }

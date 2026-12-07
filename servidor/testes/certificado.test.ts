@@ -11,7 +11,7 @@ import {
   subirServidor,
   type Ambiente,
   type Cliente,
-} from './apoio';
+} from './apoio.js';
 
 /**
  * Checklist que contém certificado: o modelo em PDF enviado pela
@@ -288,18 +288,11 @@ describe('checklist que contém certificado', () => {
     assert.equal(busca.documentos[0].verificacaoId, idV2);
 
     // O banco recusa apagar o modelo ou trocar o certificado do envio decidido.
-    const { DatabaseSync } = await import('node:sqlite');
-    const { join } = await import('node:path');
-    const bd = new DatabaseSync(join(amb.dados, 'acesso.db'));
-    try {
-      assert.throws(() => bd.prepare('DELETE FROM modelos_certificado WHERE uid = ?').run(modeloUid));
-      assert.throws(() => bd.prepare("UPDATE modelos_certificado SET nomeArquivo = 'x.pdf' WHERE uid = ?").run(modeloUid));
-      assert.throws(() => bd.prepare("UPDATE verificacoes SET certificadoNumero = 'XXXX-XXXX' WHERE id = ?").run(idV2));
-      // A exclusão da conta de quem enviou o modelo anula só o enviadoPor (LGPD).
-      bd.prepare('UPDATE modelos_certificado SET enviadoPor = NULL WHERE uid = ?').run(modeloUid);
-    } finally {
-      bd.close();
-    }
+    await assert.rejects(() => amb.sql('DELETE FROM modelos_certificado WHERE uid = ?', modeloUid));
+    await assert.rejects(() => amb.sql("UPDATE modelos_certificado SET nomeArquivo = 'x.pdf' WHERE uid = ?", modeloUid));
+    await assert.rejects(() => amb.sql("UPDATE verificacoes SET certificadoNumero = 'XXXX-XXXX' WHERE id = ?", idV2));
+    // A exclusão da conta de quem enviou o modelo anula só o enviadoPor (LGPD).
+    await amb.sql('UPDATE modelos_certificado SET enviadoPor = NULL WHERE uid = ?', modeloUid);
   });
 
   it('gerar o PDF de novo depois da aprovação não emite outro certificado', async () => {
@@ -342,7 +335,7 @@ describe('checklist que contém certificado', () => {
   });
 
   it('o carimbo aceita TZ no formato POSIX e página girada', async () => {
-    const { carimbarCertificado } = await import('../src/carimboCertificado');
+    const { carimbarCertificado } = await import('../src/carimboCertificado.js');
     const { degrees } = await import('pdf-lib');
     const d = await PDFDocument.create();
     d.addPage([595, 842]).setRotation(degrees(90));

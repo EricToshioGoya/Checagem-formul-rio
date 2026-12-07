@@ -4,11 +4,11 @@ import {
   etapaVisivel,
   checklistsDaTag,
   type MapaRespostas,
-} from '../../compartilhado/progresso';
-import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario';
-import { infoDoTipo } from '../../compartilhado/tiposChecklist';
-import type { DocumentoProjeto } from './esquemas';
-import { listarEntradasPorPainelId, obterDefinicao } from './formularios';
+} from '../../compartilhado/progresso.js';
+import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario.js';
+import { infoDoTipo } from '../../compartilhado/tiposChecklist.js';
+import type { DocumentoProjeto } from './esquemas.js';
+import { listarEntradasPorPainelId, obterDefinicao } from './formularios.js';
 
 /**
  * Andamento de um projeto sincronizado, etapa por etapa. Usa a mesma regra do
@@ -59,18 +59,17 @@ function somar(partes: readonly Contagem[]): Contagem {
   };
 }
 
-function definicoesAtivas(painelId: number): DefinicaoFormulario[] {
-  return listarEntradasPorPainelId(painelId)
-    .filter((f) => f.ativo)
-    .map((f) => obterDefinicao(f.id))
-    .filter((d): d is DefinicaoFormulario => d !== null);
+async function definicoesAtivas(painelId: number): Promise<DefinicaoFormulario[]> {
+  const ativas = (await listarEntradasPorPainelId(painelId)).filter((f) => f.ativo);
+  const definicoes = await Promise.all(ativas.map((f) => obterDefinicao(f.id)));
+  return definicoes.filter((d): d is DefinicaoFormulario => d !== null);
 }
 
-export function detalheDoDocumento(
+export async function detalheDoDocumento(
   painelId: number,
   documento: DocumentoProjeto,
-): TagDoAndamento[] {
-  const definicoes = definicoesAtivas(painelId);
+): Promise<TagDoAndamento[]> {
+  const definicoes = await definicoesAtivas(painelId);
   const tags = [...documento.tags].sort((a, b) => a.ordem - b.ordem);
 
   return tags.map((tag) => {
@@ -117,6 +116,6 @@ export function detalheDoDocumento(
 }
 
 /** Totais do projeto, gravados a cada envio para a lista de andamento. */
-export function andamentoDoDocumento(painelId: number, documento: DocumentoProjeto): Contagem {
-  return somar(detalheDoDocumento(painelId, documento));
+export async function andamentoDoDocumento(painelId: number, documento: DocumentoProjeto): Promise<Contagem> {
+  return somar(await detalheDoDocumento(painelId, documento));
 }

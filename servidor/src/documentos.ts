@@ -1,13 +1,11 @@
-import { existsSync, statSync } from 'node:fs';
-import { banco } from './banco';
-import { repararDocumento } from './backup';
-import { caminhoMidia, hashDe } from './midias';
-import { ErroHttp } from './rotas';
+import { banco } from './banco.js';
+import { hashDe, tamanhoMidia } from './midias.js';
+import { ErroHttp } from './rotas.js';
 
 /**
  * Regras comuns aos documentos guardados (PDFs, certificados e fotos citadas
  * num documento): o conteúdo só é aceito se conferir com o SHA-256 calculado
- * no aparelho, e a leitura restaura do backup o arquivo que tiver sumido.
+ * no aparelho.
  */
 
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -44,33 +42,20 @@ export function conferirHashRecebido(informado: string | null | undefined, dados
 }
 
 /**
- * Caminho de um documento guardado. Se o arquivo sumiu do disco principal ou
- * está com outro tamanho, é restaurado na hora a partir de uma cópia íntegra
- * do backup; sem cópia boa, o problema fica registrado para a tela Sistema.
+ * Confere que o documento guardado existe, com o tamanho registrado, e devolve
+ * o `uid` para a resposta. Arquivo ausente ou de outro tamanho é registrado
+ * para a tela Sistema e recusado.
  */
-export function caminhoDocumento(uid: string, sha256: string, tamanho: number): string {
-  const caminho = caminhoMidia(uid);
-  if (existsSync(caminho) && statSync(caminho).size === tamanho) return caminho;
-  const origem = repararDocumento(uid, sha256);
-  if (origem) {
-    console.warn(`Documento ${uid} restaurado de ${origem} ao ser lido.`);
-    banco
-      .prepare(
-        `INSERT INTO integridade_arquivos (uid, situacao, verificadoEm, detalhe) VALUES (?, 'reparado', ?, ?)
-         ON CONFLICT (uid) DO UPDATE SET situacao = excluded.situacao, verificadoEm = excluded.verificadoEm,
-           detalhe = excluded.detalhe`,
-      )
-      .run(uid, Date.now(), `Restaurado de ${origem} ao ser lido.`);
-    return caminho;
-  }
-  banco
+export async function documentoGuardado(uid: string, tamanho: number): Promise<string> {
+  if ((await tamanhoMidia(uid)) === tamanho) return uid;
+  await banco
     .prepare(
       `INSERT INTO integridade_arquivos (uid, situacao, verificadoEm, detalhe) VALUES (?, 'ausente', ?, ?)
        ON CONFLICT (uid) DO UPDATE SET situacao = excluded.situacao, verificadoEm = excluded.verificadoEm,
          detalhe = excluded.detalhe`,
     )
-    .run(uid, Date.now(), 'Ausente no disco principal e sem cópia íntegra no backup.');
-  console.error(`ALERTA: documento ${uid} ausente e sem cópia íntegra no backup.`);
+    .run(uid, Date.now(), 'Ausente no armazenamento.');
+  console.error(`ALERTA: documento ${uid} ausente.`);
   throw new ErroHttp(
     503,
     'O arquivo está indisponível no momento. O problema ficou registrado no painel Sistema da administração.',

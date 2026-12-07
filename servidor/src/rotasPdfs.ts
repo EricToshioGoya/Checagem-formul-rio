@@ -1,10 +1,9 @@
-import { codigoPdfValido, gerarCodigoPdf, normalizarCodigoPdf } from '../../compartilhado/codigoPdf';
-import { banco, emTransacao } from './banco';
-import { agendarBackupContinuo } from './backup';
-import { caminhoDocumento, conferirHashRecebido, paraBusca } from './documentos';
-import { gravarMidia, uidValido } from './midias';
-import { lerPagina } from './paginacao';
-import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas';
+import { codigoPdfValido, gerarCodigoPdf, normalizarCodigoPdf } from '../../compartilhado/codigoPdf.js';
+import { banco, emTransacao } from './banco.js';
+import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos.js';
+import { gravarMidia, uidValido } from './midias.js';
+import { lerPagina } from './paginacao.js';
+import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas.js';
 
 /**
  * Arquivo dos PDFs de checklist emitidos: a documentação que valida a
@@ -89,30 +88,30 @@ function publico(l: LinhaPdf) {
  * título, arquivo, painel e montador só tinham empresa e projeto. Roda na
  * subida; só muda o que estiver diferente.
  */
-export function atualizarBuscaDosPdfs(): void {
-  const linhas = banco
-    .prepare(
-      `SELECT d.uid, d.empresa, d.nomeProjeto, d.titulo, d.nomeArquivo, d.painelNome, d.codigo, d.busca, u.nome AS montador
+export async function atualizarBuscaDosPdfs(): Promise<void> {
+  const linhas = (await banco
+      .prepare(
+        `SELECT d.uid, d.empresa, d.nomeProjeto, d.titulo, d.nomeArquivo, d.painelNome, d.codigo, d.busca, u.nome AS montador
          FROM pdfs_emitidos d LEFT JOIN usuarios u ON u.id = d.usuarioId`,
-    )
-    .all() as Array<Record<string, string | null>>;
+      )
+      .all()) as Array<Record<string, string | null>>;
   const gravar = banco.prepare('UPDATE pdfs_emitidos SET busca = ? WHERE uid = ?');
-  emTransacao(() => {
-    for (const l of linhas) {
-      const busca = paraBusca(
-        `${l.empresa ?? ''} ${l.nomeProjeto ?? ''} ${l.titulo ?? ''} ${l.nomeArquivo ?? ''} ${l.painelNome ?? ''} ${l.montador ?? ''} ${l.codigo ?? ''}`,
-      );
-      if (busca !== l.busca) gravar.run(busca, l.uid);
-    }
-  });
+  await emTransacao(async () => {
+        for (const l of linhas) {
+          const busca = paraBusca(
+            `${l.empresa ?? ''} ${l.nomeProjeto ?? ''} ${l.titulo ?? ''} ${l.nomeArquivo ?? ''} ${l.painelNome ?? ''} ${l.montador ?? ''} ${l.codigo ?? ''}`,
+          );
+          if (busca !== l.busca) await gravar.run(busca, l.uid);
+        }
+      });
 }
 
 /** Número que nenhum PDF arquivado tem ainda. */
-function codigoNovo(emitidoEm: Date): string {
+async function codigoNovo(emitidoEm: Date): Promise<string> {
   const existe = banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE codigo = ?');
   for (;;) {
     const codigo = gerarCodigoPdf(emitidoEm);
-    if (!existe.get(codigo)) return codigo;
+    if (!(await existe.get(codigo))) return codigo;
   }
 }
 
@@ -121,15 +120,15 @@ function codigoNovo(emitidoEm: Date): string {
  * recalcular a busca; só toca no que ainda não tem número, e o número, uma
  * vez gravado, não muda (gatilho). O ano é o da emissão do PDF.
  */
-export function numerarPdfsAntigos(): void {
-  const sem = banco
-    .prepare('SELECT uid, emitidoEm FROM pdfs_emitidos WHERE codigo IS NULL ORDER BY emitidoEm, uid')
-    .all() as Array<{ uid: string; emitidoEm: number }>;
+export async function numerarPdfsAntigos(): Promise<void> {
+  const sem = (await banco
+      .prepare('SELECT uid, emitidoEm FROM pdfs_emitidos WHERE codigo IS NULL ORDER BY emitidoEm, uid')
+      .all()) as Array<{ uid: string; emitidoEm: number }>;
   if (!sem.length) return;
   const gravar = banco.prepare('UPDATE pdfs_emitidos SET codigo = ? WHERE uid = ? AND codigo IS NULL');
-  emTransacao(() => {
-    for (const l of sem) gravar.run(codigoNovo(new Date(Number(l.emitidoEm))), l.uid);
-  });
+  await emTransacao(async () => {
+        for (const l of sem) await gravar.run(await codigoNovo(new Date(Number(l.emitidoEm))), l.uid);
+      });
   console.warn(`${sem.length} PDF(s) arquivado(s) receberam o número de identificação.`);
 }
 
@@ -139,12 +138,12 @@ export const rotasPdfs: Record<string, Manipulador> = {
    * corpo. Não exige o acesso ao painel valendo: o PDF pode ter sido gerado
    * offline, antes de o prazo vencer, e a documentação não pode se perder.
    */
-  'PUT /api/pdfs/:uid': (ctx) => {
+  'PUT /api/pdfs/:uid': async (ctx) => {
     const eu = exigirSessao(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador do PDF inválido.');
 
-    const existente = banco.prepare('SELECT usuarioId FROM pdfs_emitidos WHERE uid = ?').get(uid) as
+    const existente = (await banco.prepare('SELECT usuarioId FROM pdfs_emitidos WHERE uid = ?').get(uid)) as
       | { usuarioId: number | null }
       | undefined;
     if (existente) {
@@ -156,11 +155,11 @@ export const rotasPdfs: Record<string, Manipulador> = {
     // Fotos, apoio e PDFs dividem a pasta, com o `uid` como nome: um `uid` de
     // outro arquivo sobrescreveria aquele arquivo.
     const usado =
-      banco.prepare('SELECT 1 FROM sync_midias WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid) ??
-      banco.prepare('SELECT 1 FROM midias_protegidas WHERE uid = ?').get(uid);
+      (await banco.prepare('SELECT 1 FROM sync_midias WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM apoio_midias WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM certificados_anexos WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM modelos_certificado WHERE uid = ?').get(uid)) ??
+      (await banco.prepare('SELECT 1 FROM midias_protegidas WHERE uid = ?').get(uid));
     if (usado) throw new ErroHttp(409, 'Identificador do PDF já usado.');
 
     const dados = ctx.corpoBruto;
@@ -189,45 +188,44 @@ export const rotasPdfs: Record<string, Manipulador> = {
     if (informado) {
       codigo = normalizarCodigoPdf(informado);
       if (!codigoPdfValido(codigo)) throw new ErroHttp(400, 'Número de identificação do PDF inválido.');
-      if (banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE codigo = ?').get(codigo)) {
+      if ((await banco.prepare('SELECT 1 FROM pdfs_emitidos WHERE codigo = ?').get(codigo))) {
         throw new ErroHttp(409, 'Número de identificação do PDF já usado.');
       }
     } else {
-      codigo = codigoNovo(new Date(emitidoEm));
+      codigo = (await codigoNovo(new Date(emitidoEm)));
     }
 
     const slug = ctx.consulta.get('painel')?.trim();
     const painel = slug
-      ? (banco.prepare('SELECT id, nome FROM paineis WHERE slug = ?').get(slug) as
+      ? ((await banco.prepare('SELECT id, nome FROM paineis WHERE slug = ?').get(slug)) as
           | { id: number; nome: string }
           | undefined)
       : undefined;
 
-    gravarMidia(uid, dados);
-    banco
-      .prepare(
-        `INSERT INTO pdfs_emitidos
+    await gravarMidia(uid, dados);
+    await banco
+              .prepare(
+                `INSERT INTO pdfs_emitidos
            (uid, usuarioId, painelId, painelNome, empresa, nomeProjeto, titulo, nomeArquivo,
             emitidoEm, recebidoEm, tamanho, sha256, busca, codigo)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        uid,
-        eu.id,
-        painel?.id ?? null,
-        painel?.nome ?? null,
-        empresa,
-        nomeProjeto,
-        titulo,
-        nomeArquivo,
-        emitidoEm,
-        Date.now(),
-        dados.length,
-        sha256,
-        paraBusca(`${empresa} ${nomeProjeto} ${titulo} ${nomeArquivo} ${painel?.nome ?? ''} ${eu.nome} ${codigo}`),
-        codigo,
-      );
-    agendarBackupContinuo();
+              )
+              .run(
+                uid,
+                eu.id,
+                painel?.id ?? null,
+                painel?.nome ?? null,
+                empresa,
+                nomeProjeto,
+                titulo,
+                nomeArquivo,
+                emitidoEm,
+                Date.now(),
+                dados.length,
+                sha256,
+                paraBusca(`${empresa} ${nomeProjeto} ${titulo} ${nomeArquivo} ${painel?.nome ?? ''} ${eu.nome} ${codigo}`),
+                codigo,
+              );
     return { ok: true };
   },
 
@@ -235,7 +233,7 @@ export const rotasPdfs: Record<string, Manipulador> = {
    * Busca no arquivo (só administradores): trecho do nome da empresa ou do
    * projeto e período de emissão (`de` e `ate` em milissegundos, inclusivos).
    */
-  'GET /api/admin/pdfs': (ctx) => {
+  'GET /api/admin/pdfs': async (ctx) => {
     exigirAdmin(ctx);
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
     const condicoes: string[] = [];
@@ -257,29 +255,29 @@ export const rotasPdfs: Record<string, Manipulador> = {
     const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
 
     const total = Number(
-      (banco.prepare(`SELECT COUNT(*) AS n FROM pdfs_emitidos d ${onde}`).get(...valores) as { n: number }).n,
+      ((await banco.prepare(`SELECT COUNT(*) AS n FROM pdfs_emitidos d ${onde}`).get(...valores)) as { n: number }).n,
     );
-    const linhas = banco
-      .prepare(
-        `SELECT d.uid, d.codigo, d.empresa, d.nomeProjeto, d.titulo, d.painelNome, u.nome AS montador,
+    const linhas = (await banco
+          .prepare(
+            `SELECT d.uid, d.codigo, d.empresa, d.nomeProjeto, d.titulo, d.painelNome, u.nome AS montador,
                 d.nomeArquivo, d.emitidoEm, d.recebidoEm, d.tamanho, d.sha256
            FROM pdfs_emitidos d LEFT JOIN usuarios u ON u.id = d.usuarioId
            ${onde}
           ORDER BY d.emitidoEm DESC, d.uid
           LIMIT ? OFFSET ?`,
-      )
-      .all(...valores, porPagina, deslocamento) as unknown as LinhaPdf[];
+          )
+          .all(...valores, porPagina, deslocamento)) as unknown as LinhaPdf[];
     return { pagina, porPagina, total, pdfs: linhas.map(publico) };
   },
 
-  'GET /api/admin/pdfs/:uid/arquivo': (ctx) => {
+  'GET /api/admin/pdfs/:uid/arquivo': async (ctx) => {
     exigirAdmin(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador do PDF inválido.');
-    const pdf = banco.prepare('SELECT sha256, tamanho FROM pdfs_emitidos WHERE uid = ?').get(uid) as
+    const pdf = (await banco.prepare('SELECT sha256, tamanho FROM pdfs_emitidos WHERE uid = ?').get(uid)) as
       | { sha256: string; tamanho: number }
       | undefined;
     if (!pdf) throw new ErroHttp(404, 'PDF não encontrado.');
-    return new RespostaArquivo(caminhoDocumento(uid, pdf.sha256, Number(pdf.tamanho)), 'application/pdf');
+    return new RespostaArquivo(await documentoGuardado(uid, Number(pdf.tamanho)), 'application/pdf');
   },
 };
