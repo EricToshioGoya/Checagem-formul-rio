@@ -27,10 +27,15 @@ export async function listarTipos(): Promise<TipoChecklistApi[]> {
       .all()) as unknown as TipoChecklistApi[];
 }
 
-/** Atualiza a tabela de rótulos de `infoDoTipo`, usada no andamento e nos nomes. */
-async function sincronizarRegistro(): Promise<void> {
+/**
+ * Atualiza a tabela de rótulos de `infoDoTipo`, usada no andamento e nos nomes.
+ * No Vercel cada instância começa vazia e não vê a edição feita em outra:
+ * quem usa `infoDoTipo` chama isto antes.
+ */
+export async function carregarTiposChecklist(): Promise<void> {
   registrarTiposChecklist(await listarTipos());
 }
+const sincronizarRegistro = carregarTiposChecklist;
 
 async function usosPorTipo(): Promise<Map<string, number>> {
   const linhas = (await banco

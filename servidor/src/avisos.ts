@@ -4,6 +4,7 @@ import { hostname } from 'node:os';
 import tls from 'node:tls';
 import { waitUntil } from '@vercel/functions';
 import { banco } from './banco.js';
+import { foraDaTransacao } from './bd.js';
 import { URL_PUBLICA } from './configuracao.js';
 
 /**
@@ -100,66 +101,84 @@ export async function avisar(aviso: { assunto: string; texto: string; emails: st
   agendarEnvio();
 }
 
-let enviando = false;
 let temporizador: NodeJS.Timeout | undefined;
 
 /** Pede uma passada na fila logo depois da resposta atual sair. */
 export function agendarEnvio(atrasoMs = 50): void {
-  // No Vercel a função congela quando a resposta sai e um temporizador nunca
-  // dispararia: `waitUntil` a mantém viva até a fila ser processada. O que
-  // falhar é tentado de novo pelo cron diário.
-  if (process.env.VERCEL) {
-    waitUntil(processarFila().catch((erro) => console.error('Falha ao enviar avisos', erro)));
-    return;
-  }
-  clearTimeout(temporizador);
-  temporizador = setTimeout(() => void processarFila(), atrasoMs);
-  temporizador.unref();
+  // Fora da transação de quem chamou: o contexto assíncrono acompanha o
+  // temporizador e o `waitUntil`, e a conexão dela já terá sido devolvida.
+  foraDaTransacao(() => {
+    // No Vercel a função congela quando a resposta sai e um temporizador nunca
+    // dispararia: `waitUntil` a mantém viva até a fila ser processada. O que
+    // falhar é tentado de novo pelo cron diário.
+    if (process.env.VERCEL) {
+      waitUntil(processarFila().catch((erro) => console.error('Falha ao enviar avisos', erro)));
+      return;
+    }
+    clearTimeout(temporizador);
+    temporizador = setTimeout(() => void processarFila().catch((erro) => console.error('Falha ao enviar avisos', erro)), atrasoMs);
+    temporizador.unref();
+  });
 }
 
-/** Envia o que está vencido na fila. Chamado após cada aviso e a cada 30 s. */
-export async function processarFila(): Promise<void> {
-  if (enviando) return;
-  enviando = true;
-  try {
-    const agora = Date.now();
-    const pendentes = (await banco
-          .prepare(
-            `SELECT id, canal, destino, assunto, texto, tentativas FROM avisos
-          WHERE enviadoEm IS NULL AND tentativas < ? AND proximaEm <= ?
-          ORDER BY id LIMIT 20`,
-          )
-          .all(MAX_TENTATIVAS, agora)) as unknown as Aviso[];
+/** Tempo que um aviso fica reservado para quem o pegou (envio lento, função que caiu). */
+const RESERVA_MS = 10 * 60_000;
 
-    for (const aviso of pendentes) {
-      try {
-        if (aviso.canal === 'email') {
-          const smtp = configSmtp();
-          if (!smtp) throw new Error('E-mail deixou de estar configurado.');
-          await enviarEmail(smtp, aviso.destino, aviso.assunto, aviso.texto);
-        } else {
-          const webhook = configWebhook();
-          if (!webhook) throw new Error('Webhook deixou de estar configurado.');
-          await enviarWebhook(webhook, aviso.assunto, aviso.texto);
-        }
-        await banco
-                    .prepare('UPDATE avisos SET enviadoEm = ?, tentativas = tentativas + 1, erro = NULL WHERE id = ?')
-                    .run(Date.now(), aviso.id);
-      } catch (erro) {
-        const tentativas = aviso.tentativas + 1;
-        const espera = ESPERAS_MS[Math.min(tentativas - 1, ESPERAS_MS.length - 1)];
-        await banco
-                    .prepare('UPDATE avisos SET tentativas = ?, erro = ?, proximaEm = ? WHERE id = ?')
-                    .run(
-                      tentativas,
-                      (erro instanceof Error ? erro.message : String(erro)).slice(0, 300),
-                      Date.now() + espera,
-                      aviso.id,
-                    );
+/**
+ * Reserva até 20 avisos vencidos, empurrando o `proximaEm` deles. É uma
+ * instrução só: duas passadas ao mesmo tempo (instâncias do Vercel, cron e
+ * pedido) nunca pegam o mesmo aviso, e ninguém recebe e-mail em dobro.
+ */
+async function reservarPendentes(): Promise<Aviso[]> {
+  const agora = Date.now();
+  return (await banco
+    .prepare(
+      `UPDATE avisos SET proximaEm = ?
+        WHERE id IN (SELECT id FROM avisos
+                      WHERE enviadoEm IS NULL AND tentativas < ? AND proximaEm <= ?
+                      ORDER BY id LIMIT 20
+                      FOR UPDATE SKIP LOCKED)
+       RETURNING id, canal, destino, assunto, texto, tentativas`,
+    )
+    .all(agora + RESERVA_MS, MAX_TENTATIVAS, agora)) as unknown as Aviso[];
+}
+
+/** Envia o que está vencido na fila. Chamado após cada aviso, a cada 30 s e pelo cron. */
+export async function processarFila(): Promise<void> {
+  // Sem trava em memória: com ela, um aviso criado durante uma passada em
+  // curso esperava a próxima (no Vercel, o cron do dia seguinte).
+  for (let lote = await reservarPendentes(); lote.length; lote = await reservarPendentes()) {
+    await enviarLote(lote.sort((a, b) => Number(a.id) - Number(b.id)));
+  }
+}
+
+async function enviarLote(pendentes: Aviso[]): Promise<void> {
+  for (const aviso of pendentes) {
+    try {
+      if (aviso.canal === 'email') {
+        const smtp = configSmtp();
+        if (!smtp) throw new Error('E-mail deixou de estar configurado.');
+        await enviarEmail(smtp, aviso.destino, aviso.assunto, aviso.texto);
+      } else {
+        const webhook = configWebhook();
+        if (!webhook) throw new Error('Webhook deixou de estar configurado.');
+        await enviarWebhook(webhook, aviso.assunto, aviso.texto);
       }
+      await banco
+        .prepare('UPDATE avisos SET enviadoEm = ?, tentativas = tentativas + 1, erro = NULL WHERE id = ?')
+        .run(Date.now(), aviso.id);
+    } catch (erro) {
+      const tentativas = Number(aviso.tentativas) + 1;
+      const espera = ESPERAS_MS[Math.min(tentativas - 1, ESPERAS_MS.length - 1)];
+      await banco
+        .prepare('UPDATE avisos SET tentativas = ?, erro = ?, proximaEm = ? WHERE id = ?')
+        .run(
+          tentativas,
+          (erro instanceof Error ? erro.message : String(erro)).slice(0, 300),
+          Date.now() + espera,
+          aviso.id,
+        );
     }
-  } finally {
-    enviando = false;
   }
 }
 

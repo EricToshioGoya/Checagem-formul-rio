@@ -76,8 +76,31 @@ function normalizar(linhas: Linha[]): Linha[] {
   });
 }
 
+/** Número que nenhuma coluna aceita (fração ou fora do BIGINT): a requisição responde 400. */
+export class ErroParametro extends Error {}
+
+/**
+ * Todas as colunas numéricas do esquema são inteiras, e o Postgres recusa a
+ * consulta inteira (erro 22P02, que virava 500) diante de "NaN" ou "1.5".
+ *  - NaN e infinito (`Number('abc')` de um id inválido na URL) vão como NULL,
+ *    como o SQLite fazia: a consulta não acha nada e a rota responde 404.
+ *  - Fração ou inteiro grande demais é recusado. Nunca vira NULL em silêncio:
+ *    um prazo calculado com fração viraria "sem prazo".
+ */
 function limpar(params: unknown[]): Parametro[] {
-  return params.map((p) => (p === undefined ? null : (p as Parametro)));
+  return params.map((p) => {
+    if (p === undefined) return null;
+    if (typeof p === 'number' && !Number.isSafeInteger(p)) {
+      if (!Number.isFinite(p)) return null;
+      throw new ErroParametro(`Número inválido para o banco: ${p}`);
+    }
+    return p as Parametro;
+  });
+}
+
+/** Erro de chave única do Postgres (23505): outro pedido gravou o mesmo valor antes. */
+export function violaUnicidade(erro: unknown): boolean {
+  return typeof erro === 'object' && erro !== null && (erro as { code?: unknown }).code === '23505';
 }
 
 // ------------------------------------------------------------ motores
@@ -132,7 +155,16 @@ async function abrirNeon(url: string): Promise<Motor> {
   const { Pool, types } = await import('@neondatabase/serverless');
   types.setTypeParser(20, inteiro);
   types.setTypeParser(1700, inteiro);
-  const pool = new Pool({ connectionString: url, max: 5 });
+  const pool = new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5_000 });
+  // O Neon encerra conexões ociosas quando o banco dorme. Sem este ouvinte, o
+  // erro de uma conexão parada no pool derruba o processo inteiro.
+  pool.on('error', (erro: Error) => console.error('Conexão ociosa do banco caiu', erro.message));
+  // No Vercel, mantém a função viva até as conexões ociosas saírem do pool,
+  // em vez de congelá-las abertas (voltariam mortas na próxima requisição).
+  if (process.env.VERCEL) {
+    const { attachDatabasePool } = await import('@vercel/functions');
+    attachDatabasePool(pool);
+  }
   return {
     automatico: false,
     consultar: async (sql, params) => {
@@ -197,6 +229,15 @@ async function consultar(sql: string, params: unknown[]) {
 export async function emTransacao<T>(corpo: () => Promise<T>): Promise<T> {
   if (transacaoAtual.getStore()) return corpo();
   return (await motor()).transacao((c) => transacaoAtual.run(c, corpo));
+}
+
+/**
+ * Roda `trabalho` fora de qualquer transação. Para tarefas de fundo
+ * (temporizador, `waitUntil`): o contexto assíncrono as acompanha, e sem isto
+ * elas usariam a conexão de uma transação que já terminou.
+ */
+export function foraDaTransacao<T>(trabalho: () => T): T {
+  return transacaoAtual.exit(trabalho);
 }
 
 // ------------------------------------------------------------ interface
