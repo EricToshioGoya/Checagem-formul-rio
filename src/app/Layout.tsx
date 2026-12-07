@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { api, type ResumoAdmin } from '../core/api/cliente';
+import { aoLerResumoAdmin, lerResumoAdmin } from '../core/api/resumoAdmin';
 import { useSessao } from '../core/api/SessaoContexto';
 import { plural } from '../../compartilhado/plural';
 import { LogoAbb } from '../shared/componentes/LogoAbb';
@@ -41,16 +41,17 @@ export function Layout() {
       return;
     }
     let ativo = true;
-    api
-      .get<ResumoAdmin>('/api/admin/resumo')
-      .then((r) => {
-        if (ativo) setPendentesAdmin(r.pedidosAdmin + r.acessosPendentes);
-      })
-      .catch(() => {
-        if (ativo) setPendentesAdmin(0);
-      });
+    // Toda leitura do resumo atualiza o selo, inclusive as da tela de
+    // Administração depois de uma decisão (ali o endereço não muda).
+    const parar = aoLerResumoAdmin((r) => {
+      if (ativo) setPendentesAdmin(r.pedidosAdmin + r.acessosPendentes);
+    });
+    lerResumoAdmin().catch(() => {
+      if (ativo) setPendentesAdmin(0);
+    });
     return () => {
       ativo = false;
+      parar();
     };
   }, [ehAdmin, pathname]);
 
