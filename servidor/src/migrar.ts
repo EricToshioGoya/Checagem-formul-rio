@@ -5,6 +5,7 @@ import { aplicarEsquema } from './bd.js';
 import { garantirAdminInicial } from './admin.js';
 import { limparSessoesVencidas, migrarFluxoParaChecklists, semearPaineis } from './banco.js';
 import { garantirFormularioPorPainel, semearFormularios } from './formularios.js';
+import { aplicarAtualizacoesFormularios } from './atualizacoesFormularios.js';
 import { semearTipos } from './tiposChecklist.js';
 import { protegerCertificacoesAprovadas } from './certificacoes.js';
 import { atualizarBuscaDosPdfs, numerarPdfsAntigos } from './rotasPdfs.js';
@@ -17,6 +18,7 @@ if (!process.env.DATABASE_URL) {
 await aplicarEsquema();
 await semearPaineis();
 await semearFormularios();
+await aplicarAtualizacoesFormularios();
 await garantirFormularioPorPainel();
 await migrarFluxoParaChecklists();
 await semearTipos();

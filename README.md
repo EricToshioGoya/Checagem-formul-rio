@@ -187,7 +187,7 @@ partir de [`servidor/src/paineis.ts`](servidor/src/paineis.ts):
 
 | Painel inicial | Fluxo | Checklist |
 |---|---|---|
-| SEN Plus | verificação | montagem (38 etapas) + rotina BT (62) |
+| SEN Plus | verificação | montagem (40 etapas) + rotina BT (62) |
 | System Pro E Power | certificação | ensaios de rotina NBR IEC 61439 |
 | System Pro E Energy | certificação | ensaios de rotina NBR IEC 61439 |
 | SAFR | certificação | ensaios de rotina NBR IEC 61439 |
@@ -508,7 +508,7 @@ rotina, **apenas registra o valor** — não há validação de faixa nem alerta
 
 | Arquivo | Conteúdo |
 |---|---|
-| `sen-plus-montagem.json` | 38 etapas em 5 seções (estrutura, barramentos, placas, separações, vedações) |
+| `sen-plus-montagem.json` | 40 etapas em 5 seções (estrutura, barramentos, placas, separações, vedações), com o texto integral do protocolo rev00 e 70 imagens na ajuda (?) |
 | `rotina-bt.json` | 62 etapas em 10 seções (R1 a R10), fusão do *Routine Verification Checklist* com o *Low Voltage Switchboard Checklist* |
 | `ensaios-rotina-61439.json` | Ensaios de rotina 11.2 a 11.10 da NBR IEC 61439, conteúdo idêntico em SPEE, SPEP e SAFR |
 
@@ -933,9 +933,9 @@ podem responder a mesma etapa em aparelhos diferentes.
 
 | Item | Situação |
 |---|---|
-| Descrição da etapa **S2.6** | Ilegível no OCR. Está no JSON com o texto marcado como `TRANSCREVER` e `pendenteTranscricao: true`; a etapa aparece com aviso na tela. |
-| Imagens de referência das 38 etapas | Ainda não recortadas. Os caminhos já estão no JSON; a lista completa está em `public/media/sen-plus/LEIA-ME.md`. Enquanto o arquivo não existir, o modal de ajuda mostra um aviso com o caminho esperado, sem quebrar a tela. |
-| Redação exata das etapas | Conferir contra o documento original. S1.1, S1.3, S2.2 e S2.6 estão marcadas com `pendenteTranscricao`. |
+| Descrição da etapa **S2.6** | Resolvido: transcrita do documento original (marcação de torque, com a tabela de torques na ajuda). |
+| Imagens de referência das etapas | Resolvido: as 70 imagens do documento original estão em `public/media/sen-plus/` (lista em `LEIA-ME.md`) e aparecem na ajuda (?) de cada etapa. |
+| Redação exata das etapas | Resolvido: o texto integral da coluna "Descrição" do documento está em `descricaoCompleta` de cada etapa; nenhuma etapa segue com `pendenteTranscricao`. |
 | E-mails dos responsáveis ABB | `taina.gioia@br.abb.com` e `carlos.e.silva@br.abb.com`, reconstruídos do PDF do Anexo 2 (o OCR do arquivo suprime pontos). Conferir antes de publicar; ficam em `public/paineis/index.json`. |
 | Imagens de apoio dos ensaios de rotina | O checklist da NBR IEC 61439 ainda não tem `midiaApoio`. Os textos de orientação estão em `detalhes`; as imagens entram no JSON quando existirem. |
 

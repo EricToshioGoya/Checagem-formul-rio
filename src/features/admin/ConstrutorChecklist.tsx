@@ -634,6 +634,18 @@ export function ConstrutorChecklist({
                       }
                     />
 
+                    <CampoTexto
+                      rotulo="Descrição completa da ajuda (?) — um parágrafo por linha"
+                      multilinha
+                      valor={(etapa.descricaoCompleta ?? []).join('\n')}
+                      onChange={(v) => {
+                        const paragrafos = v.split('\n').map((l) => l.trim()).filter(Boolean);
+                        alterarEtapa(secao.id, etapa.id, {
+                          descricaoCompleta: paragrafos.length ? paragrafos : undefined,
+                        });
+                      }}
+                    />
+
                     <div className="space-y-2">
                       <p className="text-base font-semibold">
                         Imagem, vídeo ou PDF de apoio{' '}

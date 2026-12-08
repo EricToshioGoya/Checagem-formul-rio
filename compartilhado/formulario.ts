@@ -142,6 +142,11 @@ export const etapaSchema = z.object({
   codigo: codigoSchema,
   descricao: z.string().min(1),
   detalhes: z.array(z.string()).optional(),
+  /**
+   * Texto integral da coluna "Descrição" do protocolo, um parágrafo por item.
+   * Aparece só na ajuda (?); o cartão da etapa segue com o resumo acima.
+   */
+  descricaoCompleta: z.array(z.string()).optional(),
   tipoResposta: z.enum(tiposResposta),
   observacao: z.boolean().optional().default(true),
   ativa: z.boolean().optional().default(true),

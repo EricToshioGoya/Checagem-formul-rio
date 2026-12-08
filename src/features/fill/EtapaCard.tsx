@@ -30,7 +30,10 @@ export function EtapaCard({
   onFotosAlteradas,
 }: Props) {
   const Campo = componenteDoTipo(etapa.tipoResposta);
-  const temApoio = (etapa.midiaApoio?.length ?? 0) > 0 || (etapa.detalhes?.length ?? 0) > 0;
+  const temApoio =
+    (etapa.midiaApoio?.length ?? 0) > 0 ||
+    (etapa.detalhes?.length ?? 0) > 0 ||
+    (etapa.descricaoCompleta?.length ?? 0) > 0;
   // A imagem que a administração enviou fica à vista na etapa: é o que o
   // montador compara com o painel. As publicadas com o aplicativo
   // (`/media/…`, várias ainda por recortar), vídeo e PDF continuam na ajuda.

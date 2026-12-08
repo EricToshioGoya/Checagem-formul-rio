@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { createServer as createServerHttps } from 'node:https';
 import { banco, limparSessoesVencidas, migrarFluxoParaChecklists, semearPaineis } from './banco.js';
 import { garantirFormularioPorPainel, semearFormularios } from './formularios.js';
+import { aplicarAtualizacoesFormularios } from './atualizacoesFormularios.js';
 import { semearTipos } from './tiposChecklist.js';
 import { garantirAdminInicial } from './admin.js';
 import { atender } from './aplicacao.js';
@@ -36,6 +37,7 @@ const servidor = HTTPS_ATIVO
 // Esquema e sementes: idempotentes, rodam a cada subida deste servidor local.
 await semearPaineis();
 await semearFormularios();
+await aplicarAtualizacoesFormularios();
 await garantirFormularioPorPainel();
 await migrarFluxoParaChecklists();
 await semearTipos();

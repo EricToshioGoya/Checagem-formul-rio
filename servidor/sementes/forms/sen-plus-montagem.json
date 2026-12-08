@@ -42,6 +42,58 @@
         "IEC 61439-2",
         "IEC 61641"
       ]
+    },
+    {
+      "id": "coluna",
+      "rotulo": "Coluna",
+      "tipo": "texto"
+    },
+    {
+      "id": "engenheiroResponsavel",
+      "rotulo": "Engenheiro responsável",
+      "tipo": "texto"
+    },
+    {
+      "id": "art",
+      "rotulo": "ART",
+      "tipo": "texto"
+    },
+    {
+      "id": "ue",
+      "rotulo": "Tensão de isolação (Ue)",
+      "tipo": "numero",
+      "unidade": "V"
+    },
+    {
+      "id": "inMbb",
+      "rotulo": "Corrente nominal do MBB (In)",
+      "tipo": "numero",
+      "unidade": "A"
+    },
+    {
+      "id": "icw",
+      "rotulo": "Corrente de curto-circuito suportada (Icw/1 s)",
+      "tipo": "numero",
+      "unidade": "kA"
+    },
+    {
+      "id": "formaSeparacao",
+      "rotulo": "Forma de separação",
+      "tipo": "texto"
+    },
+    {
+      "id": "sistemaAterramento",
+      "rotulo": "Sistema de aterramento",
+      "tipo": "texto"
+    },
+    {
+      "id": "secaoNeutro",
+      "rotulo": "Seção da fase N em relação às fases L1-L2-L3",
+      "tipo": "selecao",
+      "opcoes": [
+        "50%",
+        "100%"
+      ]
     }
   ],
   "secoes": [
@@ -55,34 +107,190 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s1-1.png",
-              "legenda": "Posicionamento das abas por perfil"
-            }
-          ],
           "detalhes": [
             "Cantoneira com furo sempre voltado para baixo ou para cima.",
             "Cantoneira alinhada com perfil (lado menor voltado para a parte interna).",
             "Conferir a quantidade de abas e a posição por perfil, nos painéis CDC e CCM."
           ],
-          "pendenteTranscricao": true,
+          "descricaoCompleta": [
+            "Verificar posicionamento dos perfis e cantoneiras.",
+            "• Cantoneira com furo sempre voltado para baixo ou para cima.",
+            "• Cantoneira alinhada com perfil (lado menor voltado para a parte interna)",
+            "• Posicionamento e quantidade de abas do perfil para determinada posição."
+          ],
           "tabelaReferencia": {
             "titulo": "Abas e posição por perfil",
             "colunas": [
-              "Perfil Painel CDC",
+              "Painel",
+              "Perfil",
               "Abas",
               "Posição"
             ],
             "linhas": [
               [
-                "Vertical Frontal Esq.",
+                "CDC",
+                "Vertical Frontal Esq",
+                "1",
+                "4,5mm para traseira"
+              ],
+              [
+                "CDC",
+                "Vertical Frontal Dir",
+                "1",
+                "4,5mm para traseira"
+              ],
+              [
+                "CDC",
+                "Vertical Traseiro Esq",
                 "2",
-                "4,5 mm para trás"
+                "4,5mm para lateral"
+              ],
+              [
+                "CDC",
+                "Vertical Traseiro Dir",
+                "2",
+                "4,5mm para lateral"
+              ],
+              [
+                "CDC",
+                "Lateral Inferior Esq",
+                "2",
+                "4,5mm para cima"
+              ],
+              [
+                "CDC",
+                "Lateral Inferior Dir",
+                "2",
+                "4,5mm para cima"
+              ],
+              [
+                "CDC",
+                "Lateral Superior Esq",
+                "2",
+                "4,5mm para baixo"
+              ],
+              [
+                "CDC",
+                "Lateral Superior Dir",
+                "2",
+                "4,5mm para baixo"
+              ],
+              [
+                "CDC",
+                "Frontal Inferior",
+                "2",
+                "4,5mm para traseira"
+              ],
+              [
+                "CDC",
+                "Frontal Superior",
+                "1",
+                "4,5mm para traseira"
+              ],
+              [
+                "CDC",
+                "Traseiro Inferior",
+                "2",
+                "4,5mm para frente"
+              ],
+              [
+                "CDC",
+                "Traseiro Superior",
+                "2",
+                "4,5mm para frente"
+              ],
+              [
+                "CCM",
+                "Vertical Frontal Esq",
+                "1",
+                "4,5mm para lateral"
+              ],
+              [
+                "CCM",
+                "Vertical Frontal Dir",
+                "1",
+                "4,5mm para lateral"
+              ],
+              [
+                "CCM",
+                "Vertical Traseiro Esq",
+                "2",
+                "4,5mm para lateral"
+              ],
+              [
+                "CCM",
+                "Vertical Traseiro Dir",
+                "2",
+                "4,5mm para lateral"
+              ],
+              [
+                "CCM",
+                "Lateral Inferior Esq",
+                "2",
+                "4,5mm para cima"
+              ],
+              [
+                "CCM",
+                "Lateral Inferior Dir",
+                "2",
+                "4,5mm para cima"
+              ],
+              [
+                "CCM",
+                "Lateral Superior Esq",
+                "2",
+                "4,5mm para baixo"
+              ],
+              [
+                "CCM",
+                "Lateral Superior Dir",
+                "2",
+                "4,5mm para baixo"
+              ],
+              [
+                "CCM",
+                "Frontal Inferior",
+                "1",
+                "4,5mm para traseira"
+              ],
+              [
+                "CCM",
+                "Frontal Superior",
+                "1",
+                "4,5mm para traseira"
+              ],
+              [
+                "CCM",
+                "Traseiro Inferior",
+                "2",
+                "4,5mm para frente"
+              ],
+              [
+                "CCM",
+                "Traseiro Superior",
+                "2",
+                "4,5mm para frente"
+              ],
+              [
+                "CCM",
+                "Central",
+                "1",
+                "4,5mm para traseira e lado de aba mais curto para esquerda"
               ]
             ]
-          }
+          },
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-1-a.webp",
+              "legenda": "Painel CDC"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-1-b.webp",
+              "legenda": "Painel CCM"
+            }
+          ]
         },
         {
           "id": "S1.2",
@@ -90,19 +298,37 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s1-2.png",
-              "legenda": "Pontos de aplicação de silicone"
-            }
-          ],
           "detalhes": [
             "Silicone nas cantoneiras.",
             "Silicone no perfil vertical do CCM.",
             "Silicone nas bandejas do ACB.",
             "Silicone na separação horizontal das gavetas.",
             "Silicone nas soleiras."
+          ],
+          "descricaoCompleta": [
+            "Para grau de proteção IP acima de IP40, verificar presença de silicone nas cantoneiras, perfil vertical do CCM, bandejas do ACB, separação horizontal das gavetas e soleiras das portas."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-2-a.webp",
+              "legenda": "Pontos de aplicação de silicone — 1/4"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-2-b.webp",
+              "legenda": "Pontos de aplicação de silicone — 2/4"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-2-c.webp",
+              "legenda": "Pontos de aplicação de silicone — 3/4"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-2-d.webp",
+              "legenda": "Pontos de aplicação de silicone — 4/4"
+            }
           ]
         },
         {
@@ -111,18 +337,61 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s1-3.png",
-              "legenda": "Conector da cantoneira por tipo de coluna"
-            }
-          ],
           "detalhes": [
             "Conferir o tipo de coluna, o conector correspondente e os parafusos indicados."
           ],
           "referencia": "Doc. 31T002701 — seções 4.1, 5.1, 6.1, 8.1, 9.1, 10.1 e 12.1",
-          "pendenteTranscricao": true
+          "descricaoCompleta": [
+            "Verificar que o conector da cantoneira fixado de acordo com a seção aplicável da documentação 31T002701. Seções 4.1, 5.1, 6.1, 8.1, 9.1, 10.1, 12.1.",
+            "Nos painéis CCM no canto frontal esquerdo superior e inferior são utilizados 4 conectores tipo simples (2 inferior + 2 superior)."
+          ],
+          "tabelaReferencia": {
+            "colunas": [
+              "Tipo de coluna",
+              "Conector",
+              "Parafusos"
+            ],
+            "linhas": [
+              [
+                "Painel CDC",
+                "8xtriplo",
+                "32 - M8x14"
+              ],
+              [
+                "Painel CCM",
+                "6xtriplo / 4xsimples",
+                "30 - M8x14 / 4 – M6x12"
+              ]
+            ],
+            "titulo": "Conectores por tipo de coluna"
+          },
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-3-a.webp",
+              "legenda": "Conector da cantoneira por tipo de coluna — 1/5"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-3-b.webp",
+              "legenda": "Conector da cantoneira por tipo de coluna — 2/5"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-3-c.webp",
+              "legenda": "Conector Frontal Superior Esquerdo CCM"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-3-d.webp",
+              "legenda": "Conector Frontal Inferior Esquerdo CCM"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-3-e.webp",
+              "legenda": "Demais conectores"
+            }
+          ]
         },
         {
           "id": "S1.4",
@@ -130,69 +399,115 @@
           "tipoResposta": "selecao",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s1-4.png",
-              "legenda": "Posicionamento do perfil U"
-            }
+          "opcoes": [
+            "575 mm",
+            "600 mm"
           ],
           "detalhes": [
             "A montagem admite 575 mm ou 600 mm medidos a partir do perfil frontal.",
             "Registrar a medida encontrada."
           ],
           "referencia": "Doc. 31T002701 — seção 4.2",
-          "opcoes": [
-            "575 mm",
-            "600 mm"
+          "descricaoCompleta": [
+            "Verificar posicionamento do perfil “U” de acordo com o projeto. Consultar também seção 4.2 da documentação 31T002701.",
+            "OBS: Perfil “U” pode ser posicionado a 575 ou a 600mm do perfil frontal."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-4-a.webp",
+              "legenda": "Posicionamento do perfil U — 1/2"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-4-b.webp",
+              "legenda": "Posicionamento do perfil U — 2/2"
+            }
+          ]
+        },
+        {
+          "id": "S1.8",
+          "codigo": "S1.5",
+          "descricao": "Verificar a instalação da placa inferior.",
+          "tipoResposta": "check_com_foto",
+          "observacao": true,
+          "ativa": true,
+          "descricaoCompleta": [
+            "Verificar instalação da placa inferior."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-5.webp",
+              "legenda": "Referência da etapa S1.5"
+            }
           ]
         },
         {
           "id": "S1.5",
+          "codigo": "S1.6",
           "descricao": "Verificar a instalação da bucha da base.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "detalhes": [
+            "O modelo da bucha varia conforme a presença da placa inferior."
+          ],
+          "descricaoCompleta": [
+            "Verificar instalação da bucha da base. Modelo varia com a presença ou ausência da placa inferior (panel bottom plate)."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s1-5.png",
+              "src": "/media/sen-plus/s1-6.webp",
               "legenda": "Modelos de bucha da base"
             }
-          ],
-          "detalhes": [
-            "O modelo da bucha varia conforme a presença da placa inferior."
           ]
         },
         {
           "id": "S1.6",
+          "codigo": "S1.7",
           "descricao": "Verificar o posicionamento dos perfis horizontais na coluna CDC.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 4.2.1",
+          "descricaoCompleta": [
+            "Verificar se o posicionamento dos perfis “T” horizontais (coluna CDC) está de acordo com o projeto. Verificar que lado menor está voltado para baixo.",
+            "Consultar também seção 4.2.1 da documentação 31T002701.",
+            "OBS: Verificar posicionamento do “lado maior” do perfil T. Lado maior necessita ficar voltado para cima."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s1-6.png",
-              "legenda": "Perfis horizontais da coluna CDC"
+              "src": "/media/sen-plus/s1-7-a.webp",
+              "legenda": "Perfis horizontais da coluna CDC — 1/2"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s1-7-b.webp",
+              "legenda": "Perfis horizontais da coluna CDC — 2/2"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 4.2.1"
+          ]
         },
         {
           "id": "S1.7",
+          "codigo": "S1.8",
           "descricao": "Verificar a presença de 2 peças HOOK CLIP 917250R01 na coluna CCM.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 5.1.2.2",
+          "descricaoCompleta": [
+            "Verificar se 2 peças “HOOK CLIP - 917250R01” estão instaladas na coluna de CCM. Consultar seção 5.1.2.2 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s1-7.png",
+              "src": "/media/sen-plus/s1-8.webp",
               "legenda": "Posição das peças HOOK CLIP"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 6.1.2"
+          ]
         }
       ]
     },
@@ -206,10 +521,13 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "descricaoCompleta": [
+            "Verificar posicionamento do suporte do barramento principal e fixação dos suportes."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-1.png",
+              "src": "/media/sen-plus/s2-1.webp",
               "legenda": "Suportes do barramento principal"
             }
           ]
@@ -220,17 +538,109 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s2-2.png",
-              "legenda": "Posição das barras no suporte isolador"
-            }
-          ],
           "detalhes": [
             "Conferir contra a tabela de configurações SMB-6 a SMB-42."
           ],
-          "pendenteTranscricao": true
+          "descricaoCompleta": [
+            "Verificar posição e seção de barra dos barramentos principais no suporte isolador. OBS: Verificar SMB-12 e 28"
+          ],
+          "tabelaReferencia": {
+            "colunas": [
+              "Tipo Barramento",
+              "Seção de Barra",
+              "Layout + Suporte"
+            ],
+            "linhas": [
+              [
+                "SMB-6",
+                "(30x10+30x10)",
+                "1 layer + 287083"
+              ],
+              [
+                "SMB-7",
+                "(30x10+40x10)",
+                "1 layer + 287083"
+              ],
+              [
+                "SMB-8",
+                "(40x10+40x10)",
+                "1 layer + 287083"
+              ],
+              [
+                "SMB-12",
+                "2x(30x10+30x10)",
+                "2 layers + 287084 (CDC) / 2 layers + 287087 (CCM)"
+              ],
+              [
+                "SMB-14",
+                "2x(30x10+40x10)",
+                "2 layers + 287084 (CDC) / 2 layers + 287087 (CCM)"
+              ],
+              [
+                "SMB-21",
+                "3x(30x10+40x10)",
+                "3 layers + 287086"
+              ],
+              [
+                "SMB-28 (2xSMB-14)",
+                "2x(30x10+40x10) + 2x(30x10+40x10)",
+                "2 layers + 282032 (CDC) / 2 layers + 282031 (CCM)"
+              ],
+              [
+                "SMB-42 (2xSMB-21)",
+                "3x(30x10+40x10) + 3x(30x10+40x10)",
+                "3 layers + 282032"
+              ]
+            ],
+            "titulo": "Seção de barra e suporte por barramento"
+          },
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-a.webp",
+              "legenda": "Posição das barras no suporte isolador — 1/9"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-b.webp",
+              "legenda": "Posição das barras no suporte isolador — 2/9"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-c.webp",
+              "legenda": "Posição das barras no suporte isolador — 3/9"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-d.webp",
+              "legenda": "Suporte 287083"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-e.webp",
+              "legenda": "Suporte 287084"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-f.webp",
+              "legenda": "Suporte 287086"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-g.webp",
+              "legenda": "Suporte 287087"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-h.webp",
+              "legenda": "Suporte 282031"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-2-i.webp",
+              "legenda": "Suporte 282032"
+            }
+          ]
         },
         {
           "id": "S2.3",
@@ -238,14 +648,18 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Engineering Guidelines 31T002700 — seção 2.1.5",
+          "descricaoCompleta": [
+            "Verificar posicionamento e seção da barra principal PE ou PEN.",
+            "Para a seção, verificar a tabela na seção 2.1.5 do Engineering Guidelines 31T002700."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-3.png",
+              "src": "/media/sen-plus/s2-3.webp",
               "legenda": "Barra principal PE/PEN"
             }
-          ],
-          "referencia": "Engineering Guidelines 31T002700 — seção 2.1.5"
+          ]
         },
         {
           "id": "S2.4",
@@ -253,14 +667,18 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Engineering Guidelines 31T002700 — seção 2.1.4",
+          "descricaoCompleta": [
+            "Verificar posicionamento e seção da barra principal N (posição inferior).",
+            "Para a seção, verificar a tabela na seção 2.1.4 do Engineering Guidelines 31T002700."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-4.png",
+              "src": "/media/sen-plus/s2-4.webp",
               "legenda": "Barra principal N em posição inferior"
             }
-          ],
-          "referencia": "Engineering Guidelines 31T002700 — seção 2.1.4"
+          ]
         },
         {
           "id": "S2.5",
@@ -268,32 +686,47 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Assembly Guidelines 31T002701 — seção 2.1.3",
+          "descricaoCompleta": [
+            "Verificar que suporte isolador flutuante está de acordo com a seção 2.1.3 do Assembly Guidelines 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-5.png",
-              "legenda": "Suporte isolador flutuante"
+              "src": "/media/sen-plus/s2-5-a.webp",
+              "legenda": "Suporte isolador flutuante — 1/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-5-b.webp",
+              "legenda": "Para coluna CDC"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-5-c.webp",
+              "legenda": "Para coluna CCM"
             }
-          ],
-          "referencia": "Assembly Guidelines 31T002701 — seção 2.1.3"
+          ]
         },
         {
           "id": "S2.6",
-          "descricao": "TRANSCREVER — descrição ilegível no OCR do protocolo original. Conferir o texto da etapa S2.6 no documento “Protocolo verificação SEN Plus rev00” antes do uso em campo.",
+          "descricao": "Verificar a marcação de torque nos parafusos e porcas.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "detalhes": [
+            "Valores de torque conforme a tabela da ajuda (?)."
+          ],
+          "descricaoCompleta": [
+            "Verificar marcação de torque nos parafusos e porcas necessários. Valores de acordo com a tabela abaixo."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-6.png",
+              "src": "/media/sen-plus/s2-6.webp",
               "legenda": "Referência da etapa S2.6"
             }
-          ],
-          "detalhes": [
-            "Pendência registrada na seção 15 da especificação."
-          ],
-          "pendenteTranscricao": true
+          ]
         },
         {
           "id": "S2.7",
@@ -301,14 +734,17 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "BOM 31T002704",
+          "descricaoCompleta": [
+            "Verificar presença de porca cravada (insert nut) quando a montagem do barramento pede a sua utilização (e.g. barramentos horizontais MBB, PE e N, barramento vertical da coluna CCM Fixo). Consultar o código da montagem no arquivo BOM 31T002704_List of SEN Plus Assemblies."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-7.png",
+              "src": "/media/sen-plus/s2-7.webp",
               "legenda": "Porca cravada"
             }
-          ],
-          "referencia": "BOM 31T002704"
+          ]
         },
         {
           "id": "S2.8",
@@ -316,17 +752,21 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s2-8.png",
-              "legenda": "Acoplamento dos barramentos"
-            }
-          ],
           "detalhes": [
             "Bucha espaçadora do kit 282304 a partir do SMB-12."
           ],
-          "referencia": "Doc. 31T002701 — seções 14.5.1 a 14.5.4"
+          "referencia": "Doc. 31T002701 — seções 14.5.1 a 14.5.4",
+          "descricaoCompleta": [
+            "Verificar que acoplamento dos barramentos estão seguindo a seção 14.5.1, 14.5.2, 14.5.3 e 14.5.4 da documentação 31T002701.",
+            "Verificar presença da bucha espaçadora (kit 282304) nos sistemas SMB-12 em diante."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-8.webp",
+              "legenda": "Acoplamento dos barramentos"
+            }
+          ]
         },
         {
           "id": "S2.9",
@@ -334,10 +774,13 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "descricaoCompleta": [
+            "Verificar seção de barra dos barramentos verticais das colunas com ACB."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-9.png",
+              "src": "/media/sen-plus/s2-9.webp",
               "legenda": "Barramentos verticais das colunas com ACB"
             }
           ]
@@ -348,14 +791,22 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 4.3",
+          "descricaoCompleta": [
+            "Verificar que ACB Emax está utilizando terminais específicos para o SEN Plus. Consultar seção 4.3 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-10.png",
-              "legenda": "Terminais do ACB Emax"
+              "src": "/media/sen-plus/s2-10-a.webp",
+              "legenda": "Terminais do ACB Emax — 1/2"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-10-b.webp",
+              "legenda": "Terminais do ACB Emax — 2/2"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 4.3"
+          ]
         },
         {
           "id": "S2.11",
@@ -363,17 +814,6 @@
           "tipoResposta": "selecao",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s2-11.png",
-              "legenda": "Suportes do barramento vertical do CCM"
-            }
-          ],
-          "detalhes": [
-            "Selecionar a combinação de MBB (meio ou topo) e Icw (85, 65 ou 50 kA) usada na montagem."
-          ],
-          "referencia": "Doc. 31T002701 — seção 5.2.1",
           "opcoes": [
             "MBB no meio — Icw 85 kA",
             "MBB no meio — Icw 65 kA",
@@ -381,6 +821,36 @@
             "MBB no topo — Icw 85 kA",
             "MBB no topo — Icw 65 kA",
             "MBB no topo — Icw 50 kA"
+          ],
+          "detalhes": [
+            "Selecionar a combinação de MBB (meio ou topo) e Icw (85, 65 ou 50 kA) usada na montagem."
+          ],
+          "referencia": "Doc. 31T002701 — seção 5.2.1",
+          "descricaoCompleta": [
+            "Verificar tipo, quantidade e posição correto dos suportes do barramento vertical do CCM. Consulte seção 5.2.1 da documentação 31T002701.",
+            "MBB na posição MEIO e Icw = 85kA (coluna 1), MBB na posição MEIO e Icw = 65kA (coluna 2)",
+            "MBB na posição MEIO e Icw = 50kA (coluna 3), MBB na posição TOPO e Icw = 85kA (coluna 4)",
+            "MBB na posição TOPO e Icw = 65kA (coluna 5), MBB na posição TOPO e Icw = 50kA (coluna 6)",
+            "Support 4P = suporte isolador",
+            "Vertical support = suporte metálico",
+            "Espaços marcados com “O” necessitam uso do policarbonato 928710 presente no kit 7GDS289019R0000"
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-11-a.webp",
+              "legenda": "Suportes do barramento vertical do CCM — 1/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-11-b.webp",
+              "legenda": "Suportes do barramento vertical do CCM — 2/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-11-c.webp",
+              "legenda": "Suportes do barramento vertical do CCM — 3/3"
+            }
           ]
         },
         {
@@ -389,14 +859,17 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 5.2.1",
+          "descricaoCompleta": [
+            "Verificar presença da cobertura de policarbonato nos suportes corretos do barramento vertical do CCM. Consulte seção 5.2.1 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-12.png",
+              "src": "/media/sen-plus/s2-12.webp",
               "legenda": "Cobertura de policarbonato dos suportes"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 5.2.1"
+          ]
         },
         {
           "id": "S2.13",
@@ -404,18 +877,26 @@
           "tipoResposta": "numero",
           "observacao": true,
           "ativa": true,
+          "unidade": "layers",
+          "detalhes": [
+            "Conferir contra a tabela 5.5.1 da documentação 31T002700."
+          ],
+          "referencia": "Doc. 31T002700 — tabela 5.5.1",
+          "descricaoCompleta": [
+            "Verificar quantidade de layers instalados de acordo com a tabela 5.5.1 da documentação 31T002700."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s2-13.png",
-              "legenda": "Quantidade de layers"
+              "src": "/media/sen-plus/s2-13-a.webp",
+              "legenda": "Quantidade de layers — 1/2"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s2-13-b.webp",
+              "legenda": "Quantidade de layers — 2/2"
             }
-          ],
-          "detalhes": [
-            "Conferir contra a tabela 5.6.1 da documentação 31T002700."
-          ],
-          "referencia": "Doc. 31T002700 — tabela 5.6.1",
-          "unidade": "layers"
+          ]
         }
       ]
     },
@@ -429,10 +910,13 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "descricaoCompleta": [
+            "Em colunas de CDC, para barramentos principais na posição superior, verificar que a tampa direita usada na placa de montagem esteja livre. Para barramentos principais na posição meio, o uso desta área é permitido."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s3-1.png",
+              "src": "/media/sen-plus/s3-1.webp",
               "legenda": "Tampa direita da placa de montagem"
             }
           ]
@@ -443,10 +927,13 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "descricaoCompleta": [
+            "Em colunas de CDC, para entrada de cabos superior em colunas, é necessário que a tampa superior da placa de montagem esteja livre. Para entrada de cabos inferior, o uso desta área é permitido."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s3-2.png",
+              "src": "/media/sen-plus/s3-2.webp",
               "legenda": "Tampa superior da placa de montagem"
             }
           ]
@@ -457,15 +944,18 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "detalhes": [
+            "Vãos fechados com a cobertura 31T003641R01."
+          ],
+          "descricaoCompleta": [
+            "Verificar presença de policarbonato nas tomadas de saída das gavetas extraíveis. Caso haja espaços vazios após a instalação das tampas, fechar o espaço utilizando a cobertura 31T003641R01."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s3-3.png",
+              "src": "/media/sen-plus/s3-3.webp",
               "legenda": "Policarbonato nas tomadas de saída"
             }
-          ],
-          "detalhes": [
-            "Vãos fechados com a cobertura 31T003641R01."
           ]
         }
       ]
@@ -480,14 +970,11 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s4-1.png",
-              "legenda": "Telas de separação da coluna CDC"
-            }
+          "referencia": "Doc. 31T002701 — seções 4.9.3 e 4.10",
+          "descricaoCompleta": [
+            "Verificar instalação das telas de separação da coluna CDC. Consultar seção 4.9.3 e 4.10 da documentação 31T002701."
           ],
-          "referencia": "Doc. 31T002701 — seções 4.9.3 e 4.10"
+          "midiaApoio": []
         },
         {
           "id": "S4.2",
@@ -495,14 +982,11 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s4-2.png",
-              "legenda": "MBB End Cover"
-            }
+          "referencia": "Doc. 31T002701 — seção 14.10",
+          "descricaoCompleta": [
+            "Verificar presença de tampa de policarbonato “MBB End Cover” (kit 287094) em cada ponta do painel. Consultar seção 14.10 da documentação 31T002701."
           ],
-          "referencia": "Doc. 31T002701 — seção 14.10"
+          "midiaApoio": []
         },
         {
           "id": "S4.3",
@@ -510,14 +994,17 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 14.12.2",
+          "descricaoCompleta": [
+            "Para painéis com proteção de arco de acordo com a IEC TR 61641, verificar a presença do kit “Panel to Panel Separation”. As placas isolantes entre colunas devem estar de acordo com a quantidade e seção das talas de acoplamento para os barramentos principais, PE e N. Consultar seção 14.12.2 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s4-3.png",
+              "src": "/media/sen-plus/s4-3.webp",
               "legenda": "Kit Panel to Panel Separation"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 14.12.2"
+          ]
         },
         {
           "id": "S4.4",
@@ -525,14 +1012,37 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seções 5.5, 9.5 e 10.5",
+          "descricaoCompleta": [
+            "Verificar presença de separação superior na coluna CCM. Consultar seção 5.5, 9.5 e 10.5 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s4-4.png",
+              "src": "/media/sen-plus/s4-4.webp",
               "legenda": "Separação superior da coluna CCM"
             }
+          ]
+        },
+        {
+          "id": "S4.5",
+          "descricao": "Verificar a separação lateral da gaveta 31T003641R01 (MCC – Filling plate 1965 mm).",
+          "tipoResposta": "check_com_foto",
+          "observacao": true,
+          "ativa": true,
+          "detalhes": [
+            "Presente nos kits 7GDS236337R0000, 7GDS236338R0000 e 7GDS236339R0000 ou no kit 7GDS237206R0000 (somente separação)."
           ],
-          "referencia": "Doc. 31T002701 — seções 5.5, 9.5 e 10.5"
+          "descricaoCompleta": [
+            "Verificar presença de separação lateral da gaveta “31T003641R01 - MCC - Filling plate_1965mm” presente nos kits 7GDS236337R0000, 7GDS236338R0000 e 7GDS236339R0000 (kit com estruturas internas da coluna CCM) ou 7GDS237206R0000 (somente separação)."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s4-5.webp",
+              "legenda": "Referência da etapa S4.5"
+            }
+          ]
         }
       ]
     },
@@ -546,14 +1056,17 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002690 — seção 2.6",
+          "descricaoCompleta": [
+            "Verificar presença de borracha 6x3 (236060) entre o perfil inferior e da soleira da porta inferior (CDC) ou da porta de compartimento de cabos (CCM). Consulte seção 2.6 da documentação 31T002690."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s5-1.png",
+              "src": "/media/sen-plus/s5-1.webp",
               "legenda": "Borracha 6x3 na soleira da porta"
             }
-          ],
-          "referencia": "Doc. 31T002690 — seção 2.6"
+          ]
         },
         {
           "id": "S5.2",
@@ -561,17 +1074,25 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s5-2.png",
-              "legenda": "Borracha 15x3 na soleira interna"
-            }
-          ],
           "detalhes": [
             "Emenda no meio do lado inferior."
           ],
-          "referencia": "Doc. 31T002690 — seção 2.7"
+          "referencia": "Doc. 31T002690 — seção 2.7",
+          "descricaoCompleta": [
+            "Verifique a presença de borracha 15x3 (236464) na soleira interna do compartimento de gavetas (CCM). A posição da emenda da borracha deve ser no meio do lado inferior. Consulte seção 2.7 da documentação 31T002690."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-2-a.webp",
+              "legenda": "Borracha 15x3 na soleira interna — 1/2"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-2-b.webp",
+              "legenda": "Borracha 15x3 na soleira interna — 2/2"
+            }
+          ]
         },
         {
           "id": "S5.3",
@@ -579,16 +1100,30 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s5-3.png",
-              "legenda": "Borracha 236468 nas portas das gavetas"
-            }
-          ],
           "detalhes": [
             "Corte a 90°.",
             "Emenda no meio do lado inferior."
+          ],
+          "descricaoCompleta": [
+            "Para portas das gavetas CCM e acabamento superior do CCM, verificar a presença da borracha 236468, a posição da emenda deve ser no meio do lado inferior (instalar atrás das dobradiças não é permitido).",
+            "As borrachas precisam ter um corte em 90º e mantendo pelo menos metade da fita inteira. Não é permitido juntar 2 borrachas com a ponta cortada em 45º."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-3-a.webp",
+              "legenda": "Borracha 236468 nas portas das gavetas — 1/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-3-b.webp",
+              "legenda": "Borracha 236468 nas portas das gavetas — 2/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-3-c.webp",
+              "legenda": "Borracha 236468 nas portas das gavetas — 3/3"
+            }
           ]
         },
         {
@@ -597,28 +1132,47 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s5-4.png",
-              "legenda": "Borracha da placa de instrumentos"
-            }
-          ],
           "detalhes": [
             "Tipos C e V: borracha 10×5 (236469).",
             "CDC e tipo A: borracha 6×3 (236060)."
+          ],
+          "descricaoCompleta": [
+            "Verificar presença de borracha no espaço da placa de instrumentos nas portas CDC (compartimento disjuntor), CCM tipo A (plugin) e CCM Tipo C/V (extraível). Verificar se o layout da borracha está correto.",
+            "Tipo C e V = borracha 10x5 (236469)",
+            "CDC e Tipo A = borracha 6x3 (236060)"
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-4-a.webp",
+              "legenda": "Borracha da placa de instrumentos — 1/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-4-b.webp",
+              "legenda": "Borracha da placa de instrumentos — 2/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-4-c.webp",
+              "legenda": "Borracha da placa de instrumentos — 3/3"
+            }
           ]
         },
         {
           "id": "S5.5",
-          "descricao": "Verificar o parafuso autobrocante serrilhado nas dobradiças das portas do compartimento de gavetas CCM.",
+          "descricao": "Verificar o parafuso autobrocante sextavado M5x16 nas dobradiças das portas do compartimento de gavetas CCM.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "descricaoCompleta": [
+            "Verificar presença de parafuso auto brocante sextavado M5x16 nas dobradiças das portas do compartimento de gaveta CCM.",
+            "OBS: Identificar quais outras portas necessitam desse parafuso conforme BOM Assembly."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s5-5.png",
+              "src": "/media/sen-plus/s5-5.webp",
               "legenda": "Parafuso das dobradiças do compartimento de gavetas"
             }
           ]
@@ -629,47 +1183,57 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 14.7",
+          "descricaoCompleta": [
+            "Verificar presença das buchas de acoplamento dos perfis. Consultar seção 14.7 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s5-6.png",
+              "src": "/media/sen-plus/s5-6.webp",
               "legenda": "Buchas de acoplamento dos perfis"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 14.7"
+          ]
         },
         {
           "id": "S5.7",
-          "descricao": "Verificar a borracha 3100042203 nos perfis de acoplamento das colunas.",
+          "descricao": "Verificar a borracha 15x3 (3100042203P) nos perfis de acoplamento das colunas.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002690 — seção 2.4",
+          "descricaoCompleta": [
+            "Verificar presença da borracha 15x3 (3100042203P) nos perfis para acoplamento das colunas. Consultar seção 2.4 da documentação 31T002690."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s5-7.png",
+              "src": "/media/sen-plus/s5-7.webp",
               "legenda": "Borracha nos perfis de acoplamento"
             }
-          ],
-          "referencia": "Doc. 31T002690 — seção 2.4"
+          ]
         },
         {
           "id": "S5.8",
-          "descricao": "Verificar a borracha 3100042203 nas tampas lateral e traseira.",
+          "descricao": "Verificar a borracha 15x3 (3100042203P) nas tampas lateral e traseira.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s5-8.png",
-              "legenda": "Borracha das tampas lateral e traseira"
-            }
-          ],
           "detalhes": [
             "A partir de IP42, aplicar silicone."
           ],
-          "referencia": "Doc. 31T002690 — seção 2.5"
+          "referencia": "Doc. 31T002690 — seção 2.5",
+          "descricaoCompleta": [
+            "Verificar presença da borracha 15x3 (3100042203P) nas tampas lateral e traseira. A partir de IP42, silicone deve ser aplicado em aberturas. Consultar seção 2.5 da documentação 31T002690.",
+            "OBS: Tampas laterais possuem uma posição correta, logo a instalação da tampa esquerda será diferente da direita. Verificar que borracha está aplicada com o lado correto na parte superior."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-8.webp",
+              "legenda": "Borracha das tampas lateral e traseira"
+            }
+          ]
         },
         {
           "id": "S5.9",
@@ -677,32 +1241,43 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 14.13",
+          "descricaoCompleta": [
+            "Verificar posição de fixação da tampa lateral, a aba maior deve ser posicionada na parte frontal do painel. Consultar seção 14.13 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s5-9.png",
+              "src": "/media/sen-plus/s5-9.webp",
               "legenda": "Fixação da tampa lateral"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 14.13"
+          ]
         },
         {
           "id": "S5.10",
-          "descricao": "Verificar a borracha 3100042203 conforme as instruções de montagem.",
+          "descricao": "Verificar a borracha 15x3 (3100042203P) conforme as instruções de montagem.",
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
-          "midiaApoio": [
-            {
-              "tipo": "imagem",
-              "src": "/media/sen-plus/s5-10.png",
-              "legenda": "Aplicação da borracha 3100042203"
-            }
-          ],
           "detalhes": [
             "A partir de IP42, aplicar silicone."
           ],
-          "referencia": "Doc. 31T002690 — seção 2.11"
+          "referencia": "Doc. 31T002690 — seção 2.11",
+          "descricaoCompleta": [
+            "Verificar presença da borracha 15x3 (3100042203P) e que está instalada de acordo com as instruções. A partir de IP42, silicone deve ser aplicado em aberturas. Consultar seção 2.11 da documentação 31T002690."
+          ],
+          "midiaApoio": [
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-10-a.webp",
+              "legenda": "Aplicação da borracha 3100042203 — 1/2"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-10-b.webp",
+              "legenda": "Aplicação da borracha 3100042203 — 2/2"
+            }
+          ]
         },
         {
           "id": "S5.11",
@@ -710,14 +1285,27 @@
           "tipoResposta": "check_com_foto",
           "observacao": true,
           "ativa": true,
+          "referencia": "Doc. 31T002701 — seção 14.13",
+          "descricaoCompleta": [
+            "Verificar posição de fixação do telhado, a aba maior deve ser posicionada na parte frontal do painel. Consultar seção 14.13 da documentação 31T002701."
+          ],
           "midiaApoio": [
             {
               "tipo": "imagem",
-              "src": "/media/sen-plus/s5-11.png",
-              "legenda": "Fixação do telhado"
+              "src": "/media/sen-plus/s5-11-a.webp",
+              "legenda": "Fixação do telhado — 1/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-11-b.webp",
+              "legenda": "Fixação do telhado — 2/3"
+            },
+            {
+              "tipo": "imagem",
+              "src": "/media/sen-plus/s5-11-c.webp",
+              "legenda": "Fixação do telhado — 3/3"
             }
-          ],
-          "referencia": "Doc. 31T002701 — seção 14.13"
+          ]
         }
       ]
     }

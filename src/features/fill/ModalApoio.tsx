@@ -5,6 +5,7 @@ import { Aviso } from '../../shared/componentes/Estado';
 import type { Etapa } from '../../core/forms/tipos';
 import { ehApoioDoServidor } from '../../core/media/apoio';
 import { ImagemApoio, LinkPdfApoio, VideoApoio } from '../../shared/componentes/ImagemApoio';
+import { TabelaReferencia } from './TabelaReferencia';
 
 interface Props {
   etapa: Etapa | null;
@@ -33,23 +34,40 @@ export function ModalApoio({ etapa, onFechar }: Props) {
   const [falhas, setFalhas] = useState<Record<string, boolean>>({});
   if (!etapa) return null;
   const midias = etapa.midiaApoio ?? [];
+  const completa = etapa.descricaoCompleta ?? [];
 
   return (
     <Modal aberto titulo={`Ajuda — etapa ${codigoDe(etapa)}`} largura="larga" onFechar={onFechar}>
       <div className="space-y-4">
-        <p className="text-base font-semibold">{etapa.descricao}</p>
-
-        {etapa.detalhes?.length ? (
-          <ul className="list-disc space-y-1 pl-5 text-base">
-            {etapa.detalhes.map((d, i) => (
-              <li key={i}>{d}</li>
+        {completa.length ? (
+          // Texto integral do protocolo: já traz as observações e as seções
+          // dos documentos de referência, por isso substitui resumo e detalhes.
+          <div className="space-y-2 text-base">
+            {completa.map((paragrafo, i) => (
+              <p key={i} className={i === 0 ? 'font-semibold' : undefined}>
+                {paragrafo}
+              </p>
             ))}
-          </ul>
-        ) : null}
+          </div>
+        ) : (
+          <>
+            <p className="text-base font-semibold">{etapa.descricao}</p>
 
-        {etapa.referencia ? (
-          <p className="text-base text-abb-gray">Referência: {etapa.referencia}</p>
-        ) : null}
+            {etapa.detalhes?.length ? (
+              <ul className="list-disc space-y-1 pl-5 text-base">
+                {etapa.detalhes.map((d, i) => (
+                  <li key={i}>{d}</li>
+                ))}
+              </ul>
+            ) : null}
+
+            {etapa.referencia ? (
+              <p className="text-base text-abb-gray">Referência: {etapa.referencia}</p>
+            ) : null}
+          </>
+        )}
+
+        {etapa.tabelaReferencia ? <TabelaReferencia tabela={etapa.tabelaReferencia} /> : null}
 
         {midias.length === 0 ? (
           <Aviso>Esta etapa ainda não tem conteúdo de apoio cadastrado.</Aviso>
@@ -78,7 +96,7 @@ export function ModalApoio({ etapa, onFechar }: Props) {
                   <ImagemApoio
                     src={m.src}
                     alt={m.legenda ?? `Referência da etapa ${codigoDe(etapa)}`}
-                    className="w-full rounded-md border border-abb-line bg-white"
+                    className="mx-auto block h-auto max-h-[70vh] w-auto max-w-full rounded-md border border-abb-line bg-white object-contain"
                     onFalha={() => setFalhas((f) => (f[m.src] ? f : { ...f, [m.src]: true }))}
                   />
                 ) : m.tipo === 'video' && ehApoioDoServidor(m.src) ? (
@@ -114,7 +132,7 @@ export function ModalApoio({ etapa, onFechar }: Props) {
                   </a>
                 )}
                 {m.legenda ? (
-                  <figcaption className="text-sm text-abb-gray">{m.legenda}</figcaption>
+                  <figcaption className="text-center text-sm text-abb-gray">{m.legenda}</figcaption>
                 ) : null}
               </figure>
             );
