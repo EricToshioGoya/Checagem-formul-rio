@@ -123,12 +123,14 @@ await p.getByRole('button', { name: /Ver ajuda da etapa/ }).first().click();
 await p.getByRole('dialog').waitFor();
 await p.waitForTimeout(2500);
 const modal = await p.getByRole('dialog').innerText();
-checa('01.17 apoio ausente vira aviso, sem quebrar a tela', /não disponível|não tem conteúdo de apoio/.test(modal));
+const imagensAjuda = await p.getByRole('dialog').locator('img').count();
+checa('01.17 ajuda traz o texto integral e as imagens do protocolo',
+  /Cantoneira com furo sempre voltado/.test(modal) && imagensAjuda >= 2, `${imagensAjuda} imagem(ns)`);
 await p.getByRole('button', { name: 'Fechar' }).first().click();
 
 await p.reload({ waitUntil: 'networkidle' });
-const progresso = await p.getByText(/\d+\/38 etapas/).textContent();
-checa('01.18 progresso persiste após recarregar', /[1-9]\d*\/38/.test(progresso), progresso);
+const progresso = await p.getByText(/\d+\/40 etapas/).textContent();
+checa('01.18 progresso persiste após recarregar', /[1-9]\d*\/40/.test(progresso), progresso);
 
 const antes = ['todas', 'pendentes', 'respondidas'];
 const contagens = {};

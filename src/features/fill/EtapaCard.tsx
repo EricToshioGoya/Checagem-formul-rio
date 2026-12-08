@@ -2,7 +2,6 @@ import { codigoDe } from '../../../compartilhado/formulario';
 import { useState } from 'react';
 import type { Etapa, Resposta, ValorResposta } from '../../core/forms/tipos';
 import { componenteDoTipo } from './campos/registro';
-import { TabelaReferencia } from './TabelaReferencia';
 import { CampoTexto } from '../../shared/componentes/Campos';
 import { IconeAjuda, IconeCheck } from '../../shared/componentes/Icones';
 import { ImagemApoio } from '../../shared/componentes/ImagemApoio';
@@ -30,7 +29,11 @@ export function EtapaCard({
   onFotosAlteradas,
 }: Props) {
   const Campo = componenteDoTipo(etapa.tipoResposta);
-  const temApoio = (etapa.midiaApoio?.length ?? 0) > 0 || (etapa.detalhes?.length ?? 0) > 0;
+  const temApoio =
+    (etapa.midiaApoio?.length ?? 0) > 0 ||
+    (etapa.detalhes?.length ?? 0) > 0 ||
+    (etapa.descricaoCompleta?.length ?? 0) > 0 ||
+    Boolean(etapa.tabelaReferencia);
   // A imagem que a administração enviou fica à vista na etapa: é o que o
   // montador compara com o painel. As publicadas com o aplicativo
   // (`/media/…`, várias ainda por recortar), vídeo e PDF continuam na ajuda.
@@ -128,7 +131,7 @@ export function EtapaCard({
         ) : null}
       </header>
 
-      {etapa.tabelaReferencia ? <TabelaReferencia tabela={etapa.tabelaReferencia} /> : null}
+      {/* A tabela de referência fica na ajuda (?), com o texto integral do protocolo. */}
 
       <Campo
         etapa={etapa}
