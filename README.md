@@ -63,6 +63,7 @@ dessa versão.
 | `npm run icones` | Regera os ícones PNG do aplicativo a partir do vetor do logotipo |
 | `npm run testes-servidor` | Testes de integração do servidor (aprovação, documentos, backup), num banco temporário |
 | `npm run fumaca` | Teste de fumaça do fluxo completo em navegador real |
+| `npm run dois-aparelhos` | Fotos tiradas em dois aparelhos da mesma conta, com a API lenta: nenhuma some |
 | `npm run testes` | Bateria de verificação de contorno (ver `scripts/testes/README.md`) |
 | `scripts/build-portatil.sh` | Gera o binário portátil (modalidade B) |
 
@@ -74,6 +75,7 @@ export ADMIN_INICIAL=fumaca@teste.local RESPONSAVEL_PADRAO=fumaca@teste.local
 BANCO=/tmp/fumaca.db npm run servidor &      # banco vazio; serve também o dist/
 npm i -D playwright && npx playwright install chromium
 BASE_URL=http://localhost:3001 npm run fumaca
+BASE_URL=http://localhost:3001 npm run dois-aparelhos   # mesmo servidor, depois da fumaça
 ```
 
 Ele cria a conta do administrador inicial e percorre os dois fluxos de ponta a

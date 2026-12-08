@@ -94,6 +94,13 @@ export interface Midia {
   ordem: number;
   /** Identificador que vale em todo aparelho e é o nome do arquivo no servidor. */
   uid?: string;
+  /**
+   * O servidor já conhece esta mídia: este aparelho a enviou, ou ela veio de
+   * lá. Só uma mídia assim sai do aparelho quando o documento do servidor
+   * deixa de citá-la (outro aparelho a removeu). A que nunca subiu é nova e
+   * fica, para ser enviada.
+   */
+  sincronizada?: boolean;
 }
 
 /**
