@@ -92,6 +92,13 @@ function mensagem(erro: unknown): string {
   return erro instanceof Error ? erro.message : 'Falha desconhecida.';
 }
 
+/**
+ * O projeto mudou neste aparelho entre a leitura e a gravação do documento do
+ * servidor (uma foto tirada, uma etapa marcada). Gravar por cima apagaria o
+ * que a pessoa acabou de fazer: a passada lê o projeto de novo e decide outra vez.
+ */
+class AlteradoDuranteSincronizacao extends Error {}
+
 /** Sem rede ou servidor fora do ar: tenta-se de novo depois, sem alarde. */
 function ehFaltaDeConexao(erro: unknown): boolean {
   return erro instanceof ErroApi && (erro.semRede || erro.status >= 500);
@@ -244,11 +251,22 @@ function projetoLocalPorUid(usuarioId: number, uid: string): Promise<Projeto | u
     .first();
 }
 
+interface OpcoesAplicar {
+  /**
+   * `atualizadoEm` do projeto quando o aparelho foi lido para decidir (ou
+   * juntar). Se mudou até a gravação, nada é gravado: ver `AlteradoDuranteSincronizacao`.
+   */
+  marca?: number;
+  /** Mídias que o documento do servidor cita: o servidor as conhece. */
+  citadasNoServidor: ReadonlySet<string>;
+}
+
 /**
  * Grava no aparelho o que veio do servidor. As fotos que faltam são baixadas
  * antes, fora da transação — o IndexedDB não espera pela rede no meio dela.
  * Preenchimentos daqui que o documento não tem ficam: podem ser o que está
- * aberto na tela agora, ainda vazio.
+ * aberto na tela agora, ainda vazio. Mídia que nunca subiu também fica, e o
+ * projeto volta a constar como "falta enviar".
  */
 async function aplicarDocumento(
   usuarioId: number,
@@ -256,7 +274,8 @@ async function aplicarDocumento(
   uid: string,
   versao: number,
   documento: DocumentoProjeto,
-  local?: Projeto,
+  local: Projeto | undefined,
+  opcoes: OpcoesAplicar,
 ): Promise<number> {
   const daqui = local ? await conteudoDoProjeto(local.id!) : { tags: [], preenchimentos: [], midias: [] };
   const uidsDaqui = new Set(daqui.midias.map((m) => m.uid));
@@ -273,6 +292,14 @@ async function aplicarDocumento(
   }
 
   return db.transaction('rw', db.projetos, db.tags, db.preenchimentos, db.midias, async () => {
+    if (local?.id !== undefined) {
+      // A leitura acima e os downloads levam segundos com a rede lenta: se o
+      // projeto mudou aqui nesse meio tempo (ou foi excluído), não grava por cima.
+      const agora = await db.projetos.get(local.id);
+      if (!agora || (opcoes.marca !== undefined && agora.atualizadoEm !== opcoes.marca)) {
+        throw new AlteradoDuranteSincronizacao();
+      }
+    }
     const dados = {
       empresa: documento.projeto.empresa,
       nomeProjeto: documento.projeto.nomeProjeto,
@@ -377,12 +404,33 @@ async function aplicarDocumento(
         nomeOriginal: m.nomeOriginal,
         criadoEm: m.criadoEm,
         ordem: m.ordem,
+        sincronizada: true,
       };
       await db.midias.add(registro);
     }
+    // As daqui que o servidor cita, ele já conhece.
+    const conhecidas = daqui.midias.filter((m) => !m.sincronizada && opcoes.citadasNoServidor.has(m.uid!));
+    for (const m of conhecidas) await db.midias.update(m.id!, { sincronizada: true });
+
+    // Sai só a mídia que o servidor conhecia e o documento não cita mais (outro
+    // aparelho a removeu). A que nunca subiu é nova, deste aparelho: fica.
     const uidsDocumento = new Set(documento.midias.map((m) => m.uid));
-    const sobrando = daqui.midias.filter((m) => !uidsDocumento.has(m.uid!)).map((m) => m.id!);
+    const sobrando = daqui.midias.filter((m) => m.sincronizada && !uidsDocumento.has(m.uid!)).map((m) => m.id!);
     if (sobrando.length) await db.midias.bulkDelete(sobrando);
+
+    // Sobrou mídia que o servidor não tem: o projeto continua com envio pendente.
+    const tagIds = await db.tags.where('projetoId').equals(projetoId).primaryKeys();
+    const preenchimentoIds = tagIds.length
+      ? await db.preenchimentos.where('tagId').anyOf(tagIds).primaryKeys()
+      : [];
+    const naoEnviadas = preenchimentoIds.length
+      ? await db.midias
+          .where('preenchimentoId')
+          .anyOf(preenchimentoIds)
+          .filter((m) => !m.sincronizada && !uidsDocumento.has(m.uid!))
+          .count()
+      : 0;
+    if (naoEnviadas) await db.projetos.update(projetoId, { sincronizadoEm: 0 });
 
     return projetoId;
   });
@@ -460,6 +508,10 @@ async function enviar(projeto: Projeto, tentativa = 1): Promise<void> {
     const arquivo = arquivos.get(uid);
     if (arquivo) await api.enviarArquivo(`/api/sync/midias/${uid}?projeto=${projeto.uid}`, arquivo);
   }
+  await db.midias
+    .where('uid')
+    .anyOf(documento.midias.map((m) => m.uid))
+    .modify({ sincronizada: true });
   await db.projetos.update(projeto.id!, { sincronizadoEm: documento.projeto.atualizadoEm });
 }
 
@@ -468,16 +520,15 @@ async function juntarEEnviar(projeto: Projeto, tentativa: number): Promise<void>
   const remoto = await api.get<{ versao: number; documento: DocumentoProjeto }>(
     `/api/sync/projetos/${projeto.uid}`,
   );
-  const { documento: local } = await montarDocumento(projeto);
+  // O que o aparelho tem agora, e não o lido no começo da passada.
+  const atual = await db.projetos.get(projeto.id!);
+  if (!atual) return;
+  const { documento: local } = await montarDocumento(atual);
   const juntado = juntarDocumentos(local, remoto.documento);
-  await aplicarDocumento(
-    projeto.usuarioId!,
-    projeto.painelId!,
-    projeto.uid!,
-    remoto.versao,
-    juntado,
-    projeto,
-  );
+  await aplicarDocumento(projeto.usuarioId!, projeto.painelId!, projeto.uid!, remoto.versao, juntado, atual, {
+    marca: atual.atualizadoEm,
+    citadasNoServidor: new Set(remoto.documento.midias.map((m) => m.uid)),
+  });
   // O juntado ainda não está no servidor: marca como pendente e manda.
   await db.projetos.update(projeto.id!, { sincronizadoEm: 0 });
   const atualizado = await db.projetos.get(projeto.id!);
@@ -488,6 +539,7 @@ async function sincronizarProjeto(
   usuarioId: number,
   projeto: Projeto,
   remoto: { versao: number } | undefined,
+  tentativasRestantes = 2,
 ): Promise<void> {
   const id = projeto.id!;
   // O servidor não tem mais a cópia que este aparelho julga ter enviado (um
@@ -509,7 +561,12 @@ async function sincronizarProjeto(
       const r = await api.get<{ versao: number; documento: DocumentoProjeto }>(
         `/api/sync/projetos/${projeto.uid}`,
       );
-      await aplicarDocumento(usuarioId, projeto.painelId!, projeto.uid!, r.versao, r.documento, projeto);
+      // Só substitui o que está aqui se nada mudou desde a decisão: com a
+      // câmera aberta ou a rede lenta, a pessoa pode ter anexado uma foto.
+      await aplicarDocumento(usuarioId, projeto.painelId!, projeto.uid!, r.versao, r.documento, projeto, {
+        marca: projeto.atualizadoEm,
+        citadasNoServidor: new Set(r.documento.midias.map((m) => m.uid)),
+      });
     } else if (servidorAvancou) {
       await juntarEEnviar(projeto, 1);
     } else {
@@ -517,6 +574,17 @@ async function sincronizarProjeto(
     }
     mudarProjeto(id, { fase: 'enviado' });
   } catch (erro) {
+    if (erro instanceof AlteradoDuranteSincronizacao) {
+      // Mudou aqui durante a passada: decide de novo com o projeto de agora,
+      // que vai como alterado e é juntado ao do servidor, sem perder nada.
+      const atual = await db.projetos.get(id);
+      if (atual && tentativasRestantes > 0) {
+        await sincronizarProjeto(usuarioId, atual, remoto, tentativasRestantes - 1);
+      } else {
+        repetir = true;
+      }
+      return;
+    }
     if (erro instanceof ErroApi && erro.codigo === 'sem-acesso') {
       mudarProjeto(id, { fase: 'sem-acesso' });
       return;
@@ -577,7 +645,9 @@ export async function sincronizarAgora(usuarioId: number): Promise<void> {
         const r = await api.get<{ versao: number; documento: DocumentoProjeto }>(
           `/api/sync/projetos/${remoto.uid}`,
         );
-        await aplicarDocumento(usuarioId, remoto.painelId, remoto.uid, r.versao, r.documento);
+        await aplicarDocumento(usuarioId, remoto.painelId, remoto.uid, r.versao, r.documento, undefined, {
+          citadasNoServidor: new Set(r.documento.midias.map((m) => m.uid)),
+        });
       } catch (erro) {
         if (ehFaltaDeConexao(erro)) throw erro;
         // Sem acesso a esse painel agora: o projeto fica no servidor.

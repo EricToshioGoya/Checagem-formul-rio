@@ -15,6 +15,7 @@
     "lint": "tsc -b --noEmit",
     "validar-formularios": "tsx scripts/validarFormularios.ts",
     "fumaca": "node scripts/fumaca.mjs",
+    "dois-aparelhos": "node scripts/doisAparelhos.mjs",
     "testes": "node scripts/testes/executar.mjs",
     "testes-servidor": "node --no-warnings --import tsx --test servidor/testes/*.test.ts",
     "migrar": "tsx servidor/src/migrar.ts"
