@@ -51,11 +51,12 @@ import {
 } from './esquemas.js';
 import {
   criarParaPainel,
-  definirAtivo,
+  EdicaoDesatualizada,
   excluir as excluirFormulario,
   existe as formularioExiste,
   listarEntradasPorPainelId,
   obterDefinicao,
+  obterParaEdicao,
   painelDoFormulario,
   salvarDefinicao,
 } from './formularios.js';
@@ -398,6 +399,19 @@ export async function listarPaineis(usuarioId: number, email: string): Promise<P
 }
 
 type Manipulador = (ctx: Contexto) => unknown;
+
+/** Aviso de edição simultânea: quem gravou o checklist por último. */
+async function quemAlterouAntes(eu: Usuario, formId: string): Promise<string> {
+  const ultima = (await banco
+    .prepare(
+      `SELECT autorId, autorNome FROM auditoria WHERE alvoTipo = 'checklist' AND alvoId = ? ORDER BY em DESC LIMIT 1`,
+    )
+    .get(formId)) as { autorId: number | null; autorNome: string } | undefined;
+  if (ultima && Number(ultima.autorId) === eu.id) {
+    return 'Você alterou este checklist em outra janela ou aparelho depois que esta tela foi aberta.';
+  }
+  return `${ultima?.autorNome ?? 'Outra pessoa'} alterou este checklist depois que esta tela foi aberta.`;
+}
 
 /** Traduz a regra de negócio dos tipos de checklist em resposta 400. */
 async function comErroDeTipo<T>(corpo: () => Promise<T>): Promise<T> {
@@ -1429,10 +1443,10 @@ export const rotas: Record<string, Manipulador> = {
   /** Um checklist com a definição inteira: é o que o editor abre. */
   'GET /api/admin/formularios/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    const definicao = await obterDefinicao(ctx.params.id);
-    if (!definicao) throw new ErroHttp(404, 'Checklist não encontrado.');
+    const formulario = await obterParaEdicao(ctx.params.id);
+    if (!formulario) throw new ErroHttp(404, 'Checklist não encontrado.');
     await exigirPainelDoAdmin(eu, await painelDoFormulario(ctx.params.id));
-    return { definicao };
+    return formulario;
   },
 
   'POST /api/admin/paineis/:id/formularios': async (ctx) => {
@@ -1492,17 +1506,28 @@ export const rotas: Record<string, Manipulador> = {
     // O nome enviado à parte vence o que estiver no JSON: é o campo que a tela
     // edita. `salvarDefinicao` reetiqueta o `id` a partir da URL, de modo que
     // um JSON importado de outro painel não sobrescreve o vizinho.
-    let formulario;
+    let gravado;
     try {
-      formulario = (await salvarDefinicao(id, {
-              ...(r.data.definicao as object),
-              nome: r.data.nome,
-            }));
+      gravado = await salvarDefinicao(
+        id,
+        { ...(r.data.definicao as object), nome: r.data.nome },
+        { ativo: r.data.ativo, versaoBase: r.data.versaoBase, edicaoUid: r.data.edicaoUid },
+      );
     } catch (erro) {
+      if (erro instanceof EdicaoDesatualizada) {
+        throw new ErroHttp(
+          409,
+          r.data.versaoBase === undefined
+            ? 'Esta tela é de uma versão antiga do sistema. Atualize a página para editar o checklist.'
+            : await quemAlterouAntes(eu, id),
+          'versao-desatualizada',
+        );
+      }
+      if (erro instanceof ErroHttp) throw erro;
       throw new ErroHttp(400, erro instanceof Error ? erro.message : 'Definição inválida.');
     }
 
-    await definirAtivo(id, r.data.ativo);
+    const { formulario, versao } = gravado;
     // O editor grava a cada pausa: as gravações seguidas da mesma pessoa
     // viram uma linha só no histórico.
     await registrar(
@@ -1516,7 +1541,7 @@ export const rotas: Record<string, Manipulador> = {
             },
             true,
           );
-    return { formulario };
+    return { formulario, versao };
   },
 
   'DELETE /api/admin/formularios/:id': async (ctx) => {

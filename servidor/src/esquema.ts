@@ -105,6 +105,30 @@ CREATE TABLE IF NOT EXISTS formularios (
   definicao    TEXT   NOT NULL,
   atualizadoEm BIGINT NOT NULL
 );
+-- Edição simultânea: a gravação só vale sobre a versão que a pessoa abriu.
+-- \`edicaoUid\` é a janela do construtor que gravou por último.
+ALTER TABLE formularios ADD COLUMN IF NOT EXISTS versao    BIGINT NOT NULL DEFAULT 1;
+ALTER TABLE formularios ADD COLUMN IF NOT EXISTS edicaoUid TEXT;
+-- Ids de seção e de etapa que este checklist já teve (JSON). As respostas se
+-- ligam ao id: o de uma etapa excluída não pode voltar em outra.
+ALTER TABLE formularios ADD COLUMN IF NOT EXISTS idsUsados TEXT NOT NULL DEFAULT '[]';
+
+-- Ids de checklists que já existiram, pela mesma razão. O gatilho cobre também
+-- os que saem em cascata com o painel.
+CREATE TABLE IF NOT EXISTS formularios_excluidos (
+  id         TEXT   PRIMARY KEY,
+  excluidoEm BIGINT NOT NULL
+);
+CREATE OR REPLACE FUNCTION guardar_formulario_excluido() RETURNS trigger AS $$
+BEGIN
+  INSERT INTO formularios_excluidos (id, excluidoEm)
+  VALUES (OLD.id, (extract(epoch FROM now()) * 1000)::BIGINT)
+  ON CONFLICT DO NOTHING;
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
+CREATE OR REPLACE TRIGGER formularios_guardar_id AFTER DELETE ON formularios
+  FOR EACH ROW EXECUTE FUNCTION guardar_formulario_excluido();
 
 -- Tipos de checklist; o rótulo é único sem distinguir maiúsculas.
 CREATE TABLE IF NOT EXISTS tipos_checklist (

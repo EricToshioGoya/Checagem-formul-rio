@@ -131,7 +131,7 @@ async function criarChecklistPelaApi(painelSlug, nome) {
       r = await fetch(`/api/admin/formularios/${formulario.id}`, {
         method: 'PUT',
         headers: h,
-        body: JSON.stringify({ nome, ativo: true, definicao }),
+        body: JSON.stringify({ nome, ativo: true, definicao, versaoBase: 1 }),
       });
       if (!r.ok) throw new Error(`gravar checklist: ${await r.text()}`);
       return formulario.id;

@@ -5,11 +5,13 @@ import {
 } from '../../compartilhado/tiposChecklist.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { banco } from './banco.js';
+import { banco, emTransacao } from './banco.js';
+import { ErroHttp } from './erroHttp.js';
 import { obterTipo } from './tiposChecklist.js';
 import {
   contarEtapasAtivas,
   formularioEmBranco,
+  idsDaDefinicao,
   validarDefinicao,
   type DefinicaoFormulario,
   type EntradaCatalogo,
@@ -96,12 +98,20 @@ export async function obterEntrada(id: string): Promise<EntradaCatalogo | null> 
   return l ? entradaDe(l) : null;
 }
 
-/** Id estável e livre, derivado do painel e do tipo do checklist. */
+/**
+ * Id estável e livre, derivado do painel e do tipo do checklist. O de um
+ * checklist excluído não volta: o preenchimento antigo, no aparelho ou no
+ * servidor, apareceria no novo.
+ */
 async function gerarId(painelSlug: string, tipo: TipoChecklist): Promise<string> {
   const base = `${painelSlug}-${tipo}`;
   let id = base;
   let n = 2;
-  while ((await banco.prepare('SELECT 1 FROM formularios WHERE id = ?').get(id))) {
+  while (
+    await banco
+      .prepare('SELECT 1 FROM formularios WHERE id = ? UNION ALL SELECT 1 FROM formularios_excluidos WHERE id = ?')
+      .get(id, id)
+  ) {
     id = `${base}-${n++}`;
   }
   return id;
@@ -144,25 +154,154 @@ export async function criarParaPainel(entrada: {
   return (await obterEntrada(id))!;
 }
 
+/** O que o construtor precisa para editar: a definição e o controle da edição. */
+export interface FormularioEmEdicao {
+  definicao: DefinicaoFormulario;
+  ativo: boolean;
+  versao: number;
+  idsUsados: string[];
+}
+
+export async function obterParaEdicao(id: string): Promise<FormularioEmEdicao | null> {
+  const l = (await banco
+    .prepare('SELECT definicao, ativo, versao, idsUsados FROM formularios WHERE id = ?')
+    .get(id)) as { definicao: string; ativo: number; versao: number; idsUsados: string } | undefined;
+  if (!l) return null;
+  const definicao = validarDefinicao(JSON.parse(l.definicao));
+  return {
+    definicao,
+    ativo: l.ativo === 1,
+    versao: Number(l.versao),
+    idsUsados: [...new Set([...(JSON.parse(l.idsUsados) as string[]), ...idsDaDefinicao(definicao)])],
+  };
+}
+
+/** A gravação partiu de uma versão que não é mais a atual. */
+export class EdicaoDesatualizada extends Error {}
+
 /**
  * Grava a definição inteira. O `id` da URL manda: um JSON importado com outro
  * id é reetiquetado, e não cria um formulário solto nem sobrescreve o vizinho.
+ *
+ * Só vale sobre a versão que a pessoa abriu. A exceção é a própria janela que
+ * gravou por último (`edicaoUid`): se a resposta da gravação anterior se perdeu
+ * na rede, ela continua de onde estava, em vez de conflitar consigo mesma.
  */
-export async function salvarDefinicao(id: string, bruta: unknown): Promise<EntradaCatalogo> {
+export async function salvarDefinicao(
+  id: string,
+  bruta: unknown,
+  edicao: { ativo: boolean; versaoBase: number | undefined; edicaoUid?: string },
+): Promise<{ formulario: EntradaCatalogo; versao: number }> {
   const definicao = validarDefinicao({ ...(bruta as object), id });
-  const info = await banco
-      .prepare('UPDATE formularios SET definicao = ?, atualizadoEm = ? WHERE id = ?')
-      .run(JSON.stringify(definicao), Date.now(), id);
-  if (Number(info.changes) === 0) throw new Error('Formulário não encontrado.');
-  return (await obterEntrada(id))!;
-}
+  return emTransacao(async () => {
+    // A trava da linha enfileira duas gravações simultâneas.
+    const atual = (await banco
+      .prepare('SELECT definicao, versao, edicaoUid, idsUsados FROM formularios WHERE id = ? FOR UPDATE')
+      .get(id)) as { definicao: string; versao: number; edicaoUid: string | null; idsUsados: string } | undefined;
+    if (!atual) throw new ErroHttp(404, 'Checklist não encontrado.');
 
-export async function definirAtivo(id: string, ativo: boolean): Promise<void> {
-  await banco.prepare('UPDATE formularios SET ativo = ?, atualizadoEm = ? WHERE id = ?').run(
-        ativo ? 1 : 0,
+    const versaoAtual = Number(atual.versao);
+    const mesmaJanela = edicao.edicaoUid !== undefined && edicao.edicaoUid === atual.edicaoUid;
+    if (edicao.versaoBase === undefined || (edicao.versaoBase !== versaoAtual && !mesmaJanela)) {
+      throw new EdicaoDesatualizada();
+    }
+
+    const emUso = new Set(idsDaDefinicao(validarDefinicao(JSON.parse(atual.definicao))));
+    const usados = new Set([...(JSON.parse(atual.idsUsados) as string[]), ...emUso]);
+    const novos = idsDaDefinicao(definicao);
+    const repetido = novos.find((i) => usados.has(i) && !emUso.has(i));
+    if (repetido) {
+      throw new ErroHttp(
+        409,
+        `O código ${repetido} já foi de um item excluído deste checklist e não pode ser usado de novo. Recarregue o checklist e crie o item outra vez.`,
+        'codigo-reutilizado',
+      );
+    }
+
+    const versao = versaoAtual + 1;
+    await banco
+      .prepare(
+        `UPDATE formularios SET definicao = ?, ativo = ?, atualizadoEm = ?, versao = ?, edicaoUid = ?, idsUsados = ?
+          WHERE id = ?`,
+      )
+      .run(
+        JSON.stringify(definicao),
+        edicao.ativo ? 1 : 0,
         Date.now(),
+        versao,
+        edicao.edicaoUid ?? null,
+        JSON.stringify([...new Set([...usados, ...novos])]),
         id,
       );
+    return { formulario: (await obterEntrada(id))!, versao };
+  });
+}
+
+/** Ids que o construtor gera; qualquer outra chave num documento é ignorada. */
+const ID_GERADO = /^S\d{1,3}\.\d{1,3}$/;
+const MIGRACAO_IDS_USADOS = 'ids-usados-dos-checklists';
+
+/**
+ * Preenche, uma vez só, os ids já usados: os de cada checklist mais os citados
+ * nos projetos sincronizados, nos envios e nas solicitações — é ali que ainda
+ * aparecem os de etapas e checklists excluídos antes deste controle.
+ */
+export async function registrarIdsUsados(): Promise<void> {
+  if (await banco.prepare('SELECT 1 FROM migracoes_dados WHERE id = ?').get(MIGRACAO_IDS_USADOS)) return;
+
+  await emTransacao(async () => {
+    const porFormulario = new Map<string, Set<string>>();
+    const anotar = (formId: string, ids: Iterable<string>) => {
+      const conjunto = porFormulario.get(formId) ?? new Set<string>();
+      porFormulario.set(formId, conjunto);
+      for (const id of ids) {
+        if (!ID_GERADO.test(id)) continue;
+        conjunto.add(id);
+        conjunto.add(id.slice(0, id.indexOf('.')));
+      }
+    };
+
+    // Um documento por vez: cada um pode ter alguns megabytes.
+    for (const tabela of ['sync_projetos', 'verificacoes'] as const) {
+      const linhas = (await banco.prepare(`SELECT id FROM ${tabela}`).all()) as Array<{ id: number }>;
+      for (const { id } of linhas) {
+        const l = await banco.prepare(`SELECT documento FROM ${tabela} WHERE id = ?`).get(id);
+        const d = JSON.parse(l!.documento) as {
+          preenchimentos?: Array<{ formId: string; respostas?: Record<string, unknown> }>;
+          midias?: Array<{ formId: string; etapaId: string }>;
+        };
+        for (const p of d.preenchimentos ?? []) anotar(p.formId, Object.keys(p.respostas ?? {}));
+        for (const m of d.midias ?? []) anotar(m.formId, [m.etapaId]);
+      }
+    }
+    const certificacoes = (await banco
+      .prepare('SELECT formId, preenchimento, midias FROM certificacoes')
+      .all()) as Array<{ formId: string; preenchimento: string; midias: string }>;
+    for (const c of certificacoes) {
+      const p = JSON.parse(c.preenchimento) as { respostas?: Record<string, unknown> };
+      anotar(c.formId, Object.keys(p.respostas ?? {}));
+      anotar(c.formId, (JSON.parse(c.midias) as Array<{ etapaId: string }>).map((m) => m.etapaId));
+    }
+
+    const agora = Date.now();
+    const formularios = (await banco
+      .prepare('SELECT id, definicao, idsUsados FROM formularios')
+      .all()) as Array<{ id: string; definicao: string; idsUsados: string }>;
+    for (const f of formularios) {
+      const ids = new Set([
+        ...(JSON.parse(f.idsUsados) as string[]),
+        ...idsDaDefinicao(validarDefinicao(JSON.parse(f.definicao))),
+        ...(porFormulario.get(f.id) ?? []),
+      ]);
+      await banco.prepare('UPDATE formularios SET idsUsados = ? WHERE id = ?').run(JSON.stringify([...ids]), f.id);
+      porFormulario.delete(f.id);
+    }
+    // O que sobrou é de checklist que não existe mais.
+    for (const id of porFormulario.keys()) {
+      await banco.prepare('INSERT OR IGNORE INTO formularios_excluidos (id, excluidoEm) VALUES (?, ?)').run(id, agora);
+    }
+    await banco.prepare('INSERT INTO migracoes_dados (id, aplicadaEm) VALUES (?, ?)').run(MIGRACAO_IDS_USADOS, agora);
+  });
 }
 
 export async function excluir(id: string): Promise<boolean> {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   codigoDe,
+  idsDaDefinicao,
   novaEtapa,
   novaSecao,
   type DefinicaoFormulario,
@@ -9,7 +10,8 @@ import {
   type Secao,
 } from '../../../compartilhado/formulario';
 import { infoDoTipo, type TipoChecklistApi } from '../../../compartilhado/tiposChecklist';
-import { api } from '../../core/api/cliente';
+import { api, ErroApi } from '../../core/api/cliente';
+import { novoUid } from '../../core/db/db';
 import {
   ehApoioDoServidor,
   ehPdfDeApoio,
@@ -35,17 +37,21 @@ import { CertificadoDoChecklist } from './CertificadoDoChecklist';
 interface Props {
   formId: string;
   painelNome: string;
-  /**
-   * Se o checklist está ativo. Vem de fora porque a gravação reenvia o valor:
-   * sem ele, abrir um checklist desativado e mexer em qualquer campo o
-   * reativaria em silêncio.
-   */
-  ativoInicial: boolean;
   /** Tipos de verificação cadastrados, para trocar o tipo do checklist. */
   tipos: readonly TipoChecklistApi[];
   onVoltar: () => void;
   /** Avisa a lista de painéis que as contagens mudaram. */
   onAlterado: () => void;
+}
+
+/** Como o servidor entrega o checklist para edição. */
+interface FormularioEmEdicao {
+  definicao: DefinicaoFormulario;
+  ativo: boolean;
+  /** Versão aberta: a gravação só vale sobre ela. */
+  versao: number;
+  /** Ids que o checklist já teve, inclusive os excluídos. */
+  idsUsados: string[];
 }
 
 /** O que a gravação automática leva ao servidor. */
@@ -69,21 +75,30 @@ const campoSelect =
  * Remover uma verificação não renumera as vizinhas: apagar a S1.5 deixa a S1.6
  * onde está, e a próxima criada é a S1.8 se a maior for a S1.7. Os ids saem
  * impressos no relatório e são citados em conversa — renumerar em silêncio
- * faria o papel de ontem falar de outra etapa.
+ * faria o papel de ontem falar de outra etapa. Pela mesma razão, o id de um
+ * item excluído não volta.
+ *
+ * Recarregar monta o editor do zero: nada da edição recusada fica na fila.
  */
-export function ConstrutorChecklist({
+export function ConstrutorChecklist(props: Props) {
+  const [abertura, setAbertura] = useState(0);
+  return <Editor key={abertura} {...props} onRecarregar={() => setAbertura((n) => n + 1)} />;
+}
+
+function Editor({
   formId,
   painelNome,
-  ativoInicial,
   tipos,
   onVoltar,
   onAlterado,
-}: Props) {
+  onRecarregar,
+}: Props & { onRecarregar: () => void }) {
   const [definicao, setDefinicao] = useState<DefinicaoFormulario | null>(null);
-  const [ativo, setAtivo] = useState(ativoInicial);
+  const [ativo, setAtivo] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
   const [secaoParaExcluir, setSecaoParaExcluir] = useState<Secao | null>(null);
+  const [etapaParaExcluir, setEtapaParaExcluir] = useState<{ secaoId: string; etapa: Etapa } | null>(null);
   const entradaImagem = useRef<HTMLInputElement>(null);
   const entradaVideo = useRef<HTMLInputElement>(null);
   const entradaPdf = useRef<HTMLInputElement>(null);
@@ -96,16 +111,42 @@ export function ConstrutorChecklist({
    */
   const atual = useRef<DefinicaoFormulario | null>(null);
   /** O mesmo para "Disponível para os montadores": o fim de um envio não volta o valor. */
-  const ativoAtual = useRef(ativoInicial);
+  const ativoAtual = useRef(true);
+  const versao = useRef(0);
+  const idsUsados = useRef(new Set<string>());
+  /** Identifica esta janela: uma resposta perdida na rede não vira conflito com ela mesma. */
+  const edicaoUid = useRef(novoUid());
+  /** Uma gravação por vez: a seguinte precisa da versão que a anterior devolveu. */
+  const filaDeGravacao = useRef<Promise<unknown>>(Promise.resolve());
+  /** O servidor recusou a gravação: daqui em diante só recarregando. */
+  const [recusa, setRecusa] = useState<string | null>(null);
+  const recusado = useRef(false);
 
   const gravar = useCallback(
-    async ({ definicao: nova, ativo: ligado }: Pendente) => {
-      await api.put(`/api/admin/formularios/${formId}`, {
-        nome: nova.nome,
-        ativo: ligado,
-        definicao: nova,
-      });
-      onAlterado();
+    ({ definicao: nova, ativo: ligado }: Pendente) => {
+      const enviar = async () => {
+        if (recusado.current) throw new Error('Gravação recusada: recarregue o checklist.');
+        try {
+          const r = await api.put<{ versao: number }>(`/api/admin/formularios/${formId}`, {
+            nome: nova.nome,
+            ativo: ligado,
+            definicao: nova,
+            versaoBase: versao.current,
+            edicaoUid: edicaoUid.current,
+          });
+          versao.current = r.versao;
+        } catch (e) {
+          if (e instanceof ErroApi && e.status === 409) {
+            recusado.current = true;
+            setRecusa(e.message);
+          }
+          throw e;
+        }
+        onAlterado();
+      };
+      const esta = filaDeGravacao.current.then(enviar);
+      filaDeGravacao.current = esta.catch(() => undefined);
+      return esta;
     },
     [formId, onAlterado],
   );
@@ -115,10 +156,14 @@ export function ConstrutorChecklist({
   useEffect(() => {
     let vivo = true;
     api
-      .get<{ definicao: DefinicaoFormulario }>(`/api/admin/formularios/${formId}`)
-      .then(({ definicao: d }) => {
+      .get<FormularioEmEdicao>(`/api/admin/formularios/${formId}`)
+      .then(({ definicao: d, ativo: ligado, versao: aberta, idsUsados: usados }) => {
         if (!vivo) return;
         atual.current = d;
+        versao.current = aberta;
+        idsUsados.current = new Set(usados);
+        ativoAtual.current = ligado;
+        setAtivo(ligado);
         setDefinicao(d);
       })
       .catch((e: unknown) =>
@@ -134,13 +179,17 @@ export function ConstrutorChecklist({
 
   /** Aplica a mudança na tela na hora e agenda a gravação. */
   const alterar = (nova: DefinicaoFormulario) => {
+    // Depois da recusa nada mais é gravado: o texto fica na tela, para copiar.
+    if (recusado.current) return;
     setErro(null);
+    for (const id of idsDaDefinicao(nova)) idsUsados.current.add(id);
     atual.current = nova;
     setDefinicao(nova);
     agendar({ definicao: nova, ativo: ativoAtual.current });
   };
 
   const alterarAtivo = (ligado: boolean) => {
+    if (recusado.current) return;
     ativoAtual.current = ligado;
     setAtivo(ligado);
     if (atual.current) agendar({ definicao: atual.current, ativo: ligado });
@@ -261,6 +310,19 @@ export function ConstrutorChecklist({
                 : ''}
         </span>
       </div>
+
+      {recusa ? (
+        <div role="alert" className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-3xl space-y-3 rounded-lg border-2 border-abb-red bg-red-50 p-4 shadow-xl">
+          <p className="text-base font-bold">{recusa}</p>
+          <p className="text-base">
+            Suas últimas mudanças não foram gravadas. Copie o que quiser aproveitar e recarregue para continuar na
+            versão atual.
+          </p>
+          <Botao variante="primario" onClick={onRecarregar}>
+            Recarregar checklist
+          </Botao>
+        </div>
+      ) : null}
 
       <div className="rounded-lg border border-abb-line bg-white p-4 space-y-3">
         <CampoTexto
@@ -476,11 +538,7 @@ export function ConstrutorChecklist({
                         </Botao>
                         <Botao
                           variante="perigo"
-                          onClick={() =>
-                            alterarSecao(secao.id, {
-                              etapas: secao.etapas.filter((e) => e.id !== etapa.id),
-                            })
-                          }
+                          onClick={() => setEtapaParaExcluir({ secaoId: secao.id, etapa })}
                           aria-label={`Excluir ${etapa.id}`}
                         >
                           Excluir
@@ -679,7 +737,7 @@ export function ConstrutorChecklist({
                 <Botao
                   variante="primario"
                   onClick={() =>
-                    alterarSecao(secao.id, { etapas: [...secao.etapas, novaEtapa(secao)] })
+                    alterarSecao(secao.id, { etapas: [...secao.etapas, novaEtapa(secao, idsUsados.current)] })
                   }
                 >
                   Adicionar verificação
@@ -694,7 +752,7 @@ export function ConstrutorChecklist({
         variante="primario"
         larguraTotal
         onClick={() => {
-          const nova = novaSecao(definicao.secoes);
+          const nova = novaSecao(definicao.secoes, idsUsados.current);
           alterarSecoes((s) => [...s, nova]);
           setAbertas((s) => new Set(s).add(nova.id));
         }}
@@ -717,6 +775,29 @@ export function ConstrutorChecklist({
             alterarSecoes((s) => s.filter((x) => x.id !== secaoParaExcluir.id));
           }
           setSecaoParaExcluir(null);
+        }}
+      />
+
+      <Confirmacao
+        aberto={etapaParaExcluir !== null}
+        titulo="Excluir verificação"
+        mensagem={
+          etapaParaExcluir
+            ? `${codigoDe(etapaParaExcluir.etapa)} — ${etapaParaExcluir.etapa.descricao}\n\nO código ${etapaParaExcluir.etapa.id} não será usado de novo neste checklist, e o que os montadores já preencheram não é apagado.\n\nPara tirá-la só por um tempo, use Desativar.`
+            : ''
+        }
+        textoConfirmar="Excluir"
+        onCancelar={() => setEtapaParaExcluir(null)}
+        onConfirmar={() => {
+          if (etapaParaExcluir) {
+            const { secaoId, etapa } = etapaParaExcluir;
+            alterarSecoes((secoes) =>
+              secoes.map((s) =>
+                s.id === secaoId ? { ...s, etapas: s.etapas.filter((e) => e.id !== etapa.id) } : s,
+              ),
+            );
+          }
+          setEtapaParaExcluir(null);
         }}
       />
     </div>

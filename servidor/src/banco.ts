@@ -91,7 +91,7 @@ export async function migrarFluxoParaChecklists(): Promise<void> {
       for (const f of formularios) {
         const definicao = { ...JSON.parse(f.definicao), emiteCertificado: true };
         await banco
-          .prepare('UPDATE formularios SET definicao = ? WHERE id = ?')
+          .prepare('UPDATE formularios SET definicao = ?, versao = versao + 1, edicaoUid = NULL WHERE id = ?')
           .run(JSON.stringify(definicao), f.id);
       }
       await banco.prepare("UPDATE paineis SET fluxo = 'verificacao' WHERE id = ?").run(p.id);

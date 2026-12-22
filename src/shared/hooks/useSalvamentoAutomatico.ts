@@ -33,7 +33,7 @@ export function useSalvamentoAutomatico<T>(
       // Limpa apenas o que foi gravado: se o montador alterou algo durante a
       // gravação, isso continua pendente para a próxima rodada.
       if (pendente.current === valor) pendente.current = null;
-      setEstado('salvo');
+      setEstado(pendente.current === null ? 'salvo' : 'pendente');
     } catch (erro) {
       // O valor continua na fila — uma falha de gravação não pode ser a razão
       // de um registro sumir.
