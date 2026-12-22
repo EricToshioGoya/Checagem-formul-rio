@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  DESCRICOES_TIPO_RESPOSTA,
   codigoDe,
-  ROTULOS_TIPO_RESPOSTA,
-  TIPOS_COM_FOTO,
   novaEtapa,
   novaSecao,
-  tiposResposta,
   type DefinicaoFormulario,
   type Etapa,
   type MidiaApoio,
   type Secao,
-  type TipoResposta,
 } from '../../../compartilhado/formulario';
 import { infoDoTipo, type TipoChecklistApi } from '../../../compartilhado/tiposChecklist';
 import { api } from '../../core/api/cliente';
@@ -34,6 +29,7 @@ import { Aviso, Carregando, Erro, Vazio } from '../../shared/componentes/Estado'
 import { IconeVoltar } from '../../shared/componentes/Icones';
 import { CampoLinhas } from './CampoLinhas';
 import { EditorOpcoes } from './EditorOpcoes';
+import { ExigenciasDaEtapa } from './ExigenciasDaEtapa';
 import { CertificadoDoChecklist } from './CertificadoDoChecklist';
 
 interface Props {
@@ -58,12 +54,6 @@ interface Pendente {
   ativo: boolean;
 }
 
-/**
- * Não são oferecidos ao criar uma etapa nova. Continuam válidos no esquema e
- * aparecem na etapa que já os usa, para os checklists existentes não quebrarem.
- */
-const TIPOS_RESPOSTA_OCULTOS: readonly TipoResposta[] = ['anexo_pdf', 'grade_numerica'];
-
 const campoSelect =
   'min-h-12 w-full rounded-md border border-abb-line bg-white px-3 text-base text-abb-black focus:border-abb-red';
 
@@ -72,9 +62,8 @@ const campoSelect =
  *
  * É aqui que o checklist ganha forma: as seções (S1, S2…), as verificações de
  * cada uma (S1.1, S1.2…) e, para cada verificação, o que o montador terá de
- * fazer — só conferir, conferir e anexar foto ou vídeo, medir um valor, escolher entre
- * opções. O que se grava vai para o servidor e vale para todos os montadores
- * aprovados naquele painel.
+ * entregar — check, foto e vídeo, em qualquer combinação. O que se grava vai
+ * para o servidor e vale para todos os montadores aprovados naquele painel.
  *
  * Remover uma verificação não renumera as vizinhas: apagar a S1.5 deixa a S1.6
  * onde está, e a próxima criada é a S1.8 se a maior for a S1.7. Os ids saem
@@ -517,86 +506,10 @@ export function ConstrutorChecklist({
                       onChange={(v) => alterarEtapa(secao.id, etapa.id, { descricao: v })}
                     />
 
-                    <div>
-                      <label
-                        htmlFor={`tipo-${etapa.id}`}
-                        className="mb-1 block text-base font-semibold"
-                      >
-                        Resposta exigida do montador
-                      </label>
-                      <select
-                        id={`tipo-${etapa.id}`}
-                        aria-describedby={`tipo-ajuda-${etapa.id}`}
-                        className={campoSelect}
-                        value={etapa.tipoResposta}
-                        onChange={(e) => {
-                          const tipoResposta = e.target.value as TipoResposta;
-                          // A exigência de foto e de vídeo só existe nas etapas de foto e vídeo.
-                          const comMidia = TIPOS_COM_FOTO.includes(tipoResposta);
-                          alterarEtapa(secao.id, etapa.id, {
-                            tipoResposta,
-                            fotoObrigatoria: comMidia ? etapa.fotoObrigatoria : false,
-                            videoObrigatorio: comMidia ? etapa.videoObrigatorio : false,
-                          });
-                        }}
-                      >
-                        {tiposResposta
-                          .filter((t) => !TIPOS_RESPOSTA_OCULTOS.includes(t) || t === etapa.tipoResposta)
-                          .map((t) => (
-                            <option key={t} value={t}>
-                              {ROTULOS_TIPO_RESPOSTA[t]}
-                            </option>
-                          ))}
-                      </select>
-                      <p id={`tipo-ajuda-${etapa.id}`} className="mt-1 text-sm text-abb-gray">
-                        {DESCRICOES_TIPO_RESPOSTA[etapa.tipoResposta]}
-                      </p>
-                    </div>
-
-                    {TIPOS_COM_FOTO.includes(etapa.tipoResposta) ? (
-                      <>
-                        <label className="flex items-start gap-2 text-base">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 size-5 shrink-0 accent-abb-red"
-                            checked={etapa.fotoObrigatoria === true}
-                            onChange={(e) =>
-                              alterarEtapa(secao.id, etapa.id, {
-                                fotoObrigatoria: e.target.checked,
-                              })
-                            }
-                          />
-                          <span>
-                            Foto obrigatória
-                            <span className="block text-sm text-abb-gray">
-                              {etapa.tipoResposta === 'check_com_foto'
-                                ? 'Marcada, a etapa só conta como respondida com pelo menos uma foto. Desmarcada, basta marcar “verificado”.'
-                                : 'Marcada, a etapa só conta como respondida com pelo menos uma foto. Desmarcada, basta uma foto ou um vídeo.'}
-                            </span>
-                          </span>
-                        </label>
-                        <label className="flex items-start gap-2 text-base">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 size-5 shrink-0 accent-abb-red"
-                            checked={etapa.videoObrigatorio === true}
-                            onChange={(e) =>
-                              alterarEtapa(secao.id, etapa.id, {
-                                videoObrigatorio: e.target.checked,
-                              })
-                            }
-                          />
-                          <span>
-                            Vídeo obrigatório
-                            <span className="block text-sm text-abb-gray">
-                              {etapa.tipoResposta === 'check_com_foto'
-                                ? 'Marcada, a etapa só conta como respondida com pelo menos um vídeo. Desmarcada, basta marcar “verificado”.'
-                                : 'Marcada, a etapa só conta como respondida com pelo menos um vídeo. Desmarcada, basta uma foto ou um vídeo.'}
-                            </span>
-                          </span>
-                        </label>
-                      </>
-                    ) : null}
+                    <ExigenciasDaEtapa
+                      etapa={etapa}
+                      onChange={(mudanca) => alterarEtapa(secao.id, etapa.id, mudanca)}
+                    />
 
                     {etapa.tipoResposta === 'selecao' ? (
                       <EditorOpcoes

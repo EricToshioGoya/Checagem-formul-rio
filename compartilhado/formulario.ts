@@ -23,7 +23,7 @@ export const tiposResposta = [
 
 export type TipoResposta = (typeof tiposResposta)[number];
 
-/** Como cada tipo é oferecido a quem monta o checklist. */
+/** Nome de cada tipo para quem monta o checklist. */
 export const ROTULOS_TIPO_RESPOSTA: Record<TipoResposta, string> = {
   check: 'Apenas conferir',
   check_com_foto: 'Conferir e foto ou vídeo',
@@ -48,8 +48,8 @@ export const DESCRICOES_TIPO_RESPOSTA: Record<TipoResposta, string> = {
   grade_numerica: 'O montador preenche uma tabela de medições.',
 };
 
-/** Tipos com as opções "Foto obrigatória" e "Vídeo obrigatório" no construtor. */
-export const TIPOS_COM_FOTO: readonly TipoResposta[] = ['check_com_foto', 'foto'];
+/** Tipos que o construtor mostra como as caixas de check, foto e vídeo obrigatórios. */
+export const TIPOS_COM_EXIGENCIAS: readonly TipoResposta[] = ['check', 'check_com_foto', 'foto'];
 
 /**
  * Caminho de conteúdo de apoio, sempre relativo à própria aplicação.

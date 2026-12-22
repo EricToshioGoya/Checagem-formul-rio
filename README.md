@@ -533,12 +533,15 @@ declaradas no JSON e não mudam nada em quem não as usa:
   respondida com pelo menos uma foto / um vídeo anexado (as duas marcadas exigem
   os dois). É o que torna as evidências exigidas pelo Anexo 2 bloqueantes para o
   envio. Cada checklist decide, etapa a etapa: no construtor da administração,
-  as etapas "Conferir e foto ou vídeo" e "Somente foto ou vídeo" têm as opções
-  **Foto obrigatória** e **Vídeo obrigatório**. Desmarcadas, basta marcar
-  "verificado" (ou, em "Somente foto ou vídeo", anexar qualquer arquivo). Um
-  PDF anexado não substitui a foto nem o vídeo exigido.
-- **Anexos na etapa.** Toda etapa com área de anexo ("Conferir e foto ou
-  vídeo", "Somente foto ou vídeo" e "Anexar PDF") aceita foto, vídeo e PDF, até
+  "Resposta exigida do montador" tem as caixas **Check obrigatório**, **Foto
+  obrigatória** e **Vídeo obrigatório**, em qualquer combinação, com pelo menos
+  uma marcada. Com o check a etapa é gravada como `check_com_foto`; sem ele,
+  como `foto`. O que não é exigido continua podendo ser anexado. Um PDF anexado
+  não substitui a foto nem o vídeo exigido. Os demais tipos (valor, texto,
+  escolha, PDF, grade) não são mais criados no construtor: seguem valendo nas
+  etapas que já os usam e nos checklists importados em JSON.
+- **Anexos na etapa.** Toda etapa com área de anexo (`check_com_foto`,
+  `foto` e `anexo_pdf`) aceita foto, vídeo e PDF, até
   4 arquivos por etapa. A foto é comprimida no aparelho; PDF (até 25 MB) e
   vídeo seguem como vieram. O relatório separa o que foi anexado
   ("1 foto · 1 vídeo · 1 PDF") e embute os PDFs no documento.
