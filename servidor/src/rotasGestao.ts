@@ -4,6 +4,7 @@ import { registrar, type TipoAlvo } from './auditoria.js';
 import { avisar, processarFila, situacaoAvisos } from './avisos.js';
 import { desativarConta, excluirConta, paineisComoResponsavel, reativarConta } from './contas.js';
 import { detalheDoDocumento } from './andamento.js';
+import { exigirPainelDoAdmin, noEscopo, paineisDoAdmin } from './escopo.js';
 import type { DocumentoProjeto } from './esquemas.js';
 import { uidValido } from './midias.js';
 import { lerPagina, padraoBusca } from './paginacao.js';
@@ -130,9 +131,9 @@ export const rotasGestao: Record<string, Manipulador> = {
     return { ok: true, ...(await excluirConta((await contaAlvo(ctx, eu)).id, eu)) };
   },
 
-  /** Situação de uma conta em cada painel: o modal mostra "já tem acesso até…". */
+  /** Situação de uma conta em cada painel do administrador: o modal mostra "já tem acesso até…". */
   'GET /api/admin/usuarios/:id/acessos': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const id = Number(ctx.params.id);
     const conta = (await banco.prepare('SELECT email FROM usuarios WHERE id = ?').get(id)) as
       | { email: string }
@@ -140,10 +141,10 @@ export const rotasGestao: Record<string, Manipulador> = {
     if (!conta) throw new ErroHttp(404, 'Conta não encontrada.');
     const agora = Date.now();
     const acessos = (await banco
-          .prepare('SELECT painelId, status, expiraEm FROM solicitacoes WHERE usuarioId = ?')
+          .prepare(`SELECT painelId, status, expiraEm FROM solicitacoes WHERE usuarioId = ? AND ${noEscopo(meus, 'painelId')}`)
           .all(id)) as Array<{ painelId: number; status: StatusSolicitacao; expiraEm: number | null }>;
     const responsavel = (await banco
-          .prepare('SELECT painelId FROM painel_responsaveis WHERE email = ?')
+          .prepare(`SELECT painelId FROM painel_responsaveis WHERE email = ? AND ${noEscopo(meus, 'painelId')}`)
           .all(conta.email)) as Array<{ painelId: number }>;
     return {
       acessos: acessos.map((a) => ({
@@ -234,20 +235,18 @@ export const rotasGestao: Record<string, Manipulador> = {
   // --------------------------------------------------------- andamento
 
   /**
-   * Andamento dos montadores, de todos os painéis (só administradores).
+   * Andamento dos montadores, nos painéis do administrador.
    * Entra quem tem acesso valendo e quem já sincronizou algo — quem tem
    * acesso e nunca enviou aparece em 0%.
    */
   'GET /api/andamento': async (ctx) => {
-    exigirAdmin(ctx);
-    let ids = ((await banco.prepare('SELECT id FROM paineis').all()) as Array<{ id: number }>).map((p) =>
-      Number(p.id),
-    );
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
+    let ids = [...meus];
     const painelFiltro = Number(ctx.consulta.get('painel')) || null;
     if (painelFiltro) ids = ids.filter((id) => id === painelFiltro);
 
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
-    const paineis = (await banco.prepare('SELECT id, nome FROM paineis ORDER BY ordem, id').all()) as Array<{
+    const paineis = (await banco.prepare(`SELECT id, nome FROM paineis WHERE ${noEscopo(meus, 'id')} ORDER BY ordem, id`).all()) as Array<{
       id: number;
       nome: string;
     }>;
@@ -314,7 +313,7 @@ export const rotasGestao: Record<string, Manipulador> = {
    * montador sincronizou, então reflete o último envio do aparelho.
    */
   'GET /api/andamento/:usuarioId/:projetoUid': async (ctx) => {
-    exigirAdmin(ctx);
+    const eu = exigirAdmin(ctx);
     const usuarioId = Number(ctx.params.usuarioId);
     const projetoUid = ctx.params.projetoUid.toLowerCase();
     if (!Number.isInteger(usuarioId) || !uidValido(projetoUid)) {
@@ -328,6 +327,7 @@ export const rotasGestao: Record<string, Manipulador> = {
       | { painelId: number; documento: string; enviadoEm: number }
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Projeto não encontrado.');
+    await exigirPainelDoAdmin(eu, Number(linha.painelId));
     const documento = JSON.parse(linha.documento) as DocumentoProjeto;
     // Os rótulos dos tipos vêm do banco: esta instância pode não conhecê-los.
     await carregarTiposChecklist();

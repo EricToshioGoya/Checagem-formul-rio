@@ -125,8 +125,8 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
       <div>
         <h2 className="text-xl font-bold">Administradores</h2>
         <p className="text-base text-abb-gray">
-          Quem pode liberar acessos, cadastrar painéis e aprovar novos administradores, e por
-          quais painéis cada um é responsável.
+          Quem administra o sistema e por quais painéis cada um é responsável. Cada administrador
+          vê e decide só o que é dos painéis dele.
         </p>
       </div>
 
@@ -280,7 +280,7 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
         titulo="Aprovar administrador"
         mensagem={
           paraAprovar
-            ? `${paraAprovar.usuario.nome} passa a poder liberar e retirar acessos, cadastrar painéis e checklists, e aprovar outros administradores.\n\nConfira se ${paraAprovar.usuario.email} é mesmo dessa pessoa: a conta não passa por confirmação de e-mail.`
+            ? `${paraAprovar.usuario.nome} passa a poder cadastrar painéis, gerir contas e aprovar outros administradores. Acessos, aprovações e documentos ficam restritos aos painéis que você atribuir em Editar painéis.\n\nConfira se ${paraAprovar.usuario.email} é mesmo dessa pessoa: a conta não passa por confirmação de e-mail.`
             : ''
         }
         textoConfirmar="Aprovar"

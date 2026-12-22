@@ -18,13 +18,13 @@ import {
   type DocumentoProjeto,
   type ItemNaoConforme,
 } from './esquemas.js';
+import { emailsDosResponsaveis, exigirPainelDoAdmin, noEscopo, paineisDoAdmin } from './escopo.js';
 import { obterDefinicao, painelDoFormulario } from './formularios.js';
 import { existeMidia, gravarMidia, hashDe, hashEtamanhoDaMidia, uidValido } from './midias.js';
 import { lerPagina } from './paginacao.js';
 import {
   ErroHttp,
   RespostaArquivo,
-  emailsDosAdmins,
   exigirAdmin,
   exigirSessao,
   type Contexto,
@@ -649,7 +649,7 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
                   ` (${l.empresa}), versão ${versao}, para aprovação.`) +
               (pendentes.length ? `\n\n${pendentes.length} foto(s) não chegaram ao servidor.` : '') +
               (ehCertificado ? '\n\nAnalise em Administração → Certificados.' : '\n\nAnalise em Administração → Aprovações.'),
-            emails: await emailsDosAdmins(),
+            emails: await emailsDosResponsaveis(l.painelId),
             rota: ehCertificado ? '#/admin?aba=certificados' : '#/admin?aba=aprovacoes&secao=verificacoes',
           });
     return { verificacao: resumo((await obter(l.id))!) };
@@ -692,14 +692,14 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
 
   /** Fila de aprovação (padrão: aguardando, das mais antigas para as novas). */
   'GET /api/admin/verificacoes': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const estado = ctx.consulta.get('estado') ?? 'aguardando';
     if (estado !== 'todas' && !ESTADOS_LISTAVEIS.includes(estado as (typeof ESTADOS_LISTAVEIS)[number])) {
       throw new ErroHttp(400, 'Situação inválida.');
     }
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
     const categoria: CategoriaEnvio = ctx.consulta.get('categoria') === 'certificado' ? 'certificado' : 'verificacao';
-    const onde = `categoria = ? AND ${estado === 'todas' ? "estado <> 'recebendo'" : 'estado = ?'}`;
+    const onde = `categoria = ? AND ${estado === 'todas' ? "estado <> 'recebendo'" : 'estado = ?'} AND ${noEscopo(meus, 'painelId')}`;
     const valores = estado === 'todas' ? [categoria] : [categoria, estado];
     const ordem = estado === 'aguardando' ? 'enviadoEm ASC, id ASC' : 'COALESCE(decididoEm, enviadoEm) DESC NULLS LAST, id DESC';
     const total = Number(
@@ -728,9 +728,10 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
 
   /** O envio inteiro para a tela de análise: retrato, checklists, fotos e versões. */
   'GET /api/admin/verificacoes/:id': async (ctx) => {
-    exigirAdmin(ctx);
+    const eu = exigirAdmin(ctx);
     const l = await obter(Number(ctx.params.id));
     if (!l || l.estado === 'recebendo') throw new ErroHttp(404, 'Envio não encontrado.');
+    await exigirPainelDoAdmin(eu, l.painelId);
     const documento = JSON.parse(l.documento) as DocumentoProjeto;
     const formIds = new Set([
       ...documento.preenchimentos.map((p) => p.formId),
@@ -774,6 +775,7 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
     const id = Number(ctx.params.id);
     const l = await obter(id);
     if (!l || l.estado === 'recebendo') throw new ErroHttp(404, 'Envio não encontrado.');
+    await exigirPainelDoAdmin(eu, l.painelId);
     if (l.estado === 'substituida') {
       throw new ErroHttp(409, 'Este envio foi substituído por uma versão mais nova. Analise a versão atual.');
     }
@@ -873,8 +875,23 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
    * que o montador já a tenha apagado) ou a sincronizada.
    */
   'GET /api/admin/midias/:uid': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const uid = uidDaUrl(ctx.params.uid, 'foto');
+    // A mesma foto pode estar em mais de um documento: basta um ser de painel dele.
+    const origens = (await banco
+          .prepare(
+            `SELECT v.painelId FROM midias_protegidas m JOIN verificacoes v ON v.id = m.origemId
+              WHERE m.origem = 'verificacao' AND m.uid = ?
+             UNION ALL
+             SELECT c.painelId FROM midias_protegidas m JOIN certificacoes c ON c.id = m.origemId
+              WHERE m.origem = 'certificacao' AND m.uid = ?
+             UNION ALL
+             SELECT painelId FROM sync_midias WHERE uid = ?`,
+          )
+          .all(uid, uid, uid)) as Array<{ painelId: number | null }>;
+    if (origens.length && !origens.some((o) => o.painelId === null || meus.has(Number(o.painelId)))) {
+      throw new ErroHttp(403, 'Esta foto é de um painel de outro administrador.', 'painel-de-outro');
+    }
     const protegida = (await banco
           .prepare(
             `SELECT mime, sha256, tamanho FROM midias_protegidas

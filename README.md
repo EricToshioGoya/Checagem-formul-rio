@@ -217,8 +217,8 @@ nos aparelhos.
 
 ### Controle de acesso
 
-Na aba de administração → **Acessos**, a administração vê todos os acessos de
-todos os painéis e decide sem esperar o responsável. A lista tem **uma linha
+Na aba de administração → **Acessos**, cada administrador vê e decide os
+acessos dos painéis de que é responsável. A lista tem **uma linha
 por conta**, com o resumo dos painéis dela (quantos, situação e o próximo
 vencimento); **Ver painéis** abre cada painel com a validade e as ações. A
 paginação é por conta: uma conta nunca fica dividida entre duas páginas.
@@ -288,9 +288,10 @@ não por pessoa.
 - **Não há redefinição de senha.** Sem servidor de e-mail, não há para onde
   mandar o link. Se nenhum administrador conseguir entrar, o socorro é
   `npm run admin -- promover <e-mail>` na máquina do servidor.
-- **Todo administrador pode tudo.** Não há níveis dentro da administração:
-  quem tem o papel libera acessos, cadastra painéis, edita checklists e aprova
-  outros administradores. O que fica registrado é quem decidiu cada acesso e
+- **A restrição por painel organiza, não isola.** Cada administrador só
+  alcança os painéis de que é responsável, mas qualquer um pode se atribuir
+  outro painel em **Editar painéis**, e a mudança fica no Histórico. Contas,
+  Administradores, Histórico e Sistema são iguais para todos. O que fica registrado é quem decidiu cada acesso e
   cada pedido de administrador — as edições de painel e checklist não.
 - **Sem segundo fator.** O administrador entra só com e-mail e senha; o freio de
   tentativas torna o chute lento, mas uma senha vazada basta.
@@ -339,6 +340,7 @@ servidor/src/            API de acesso (Node + node:sqlite, sem framework)
   banco.ts               esquema, migrações e semeadura inicial
   auth.ts                hash scrypt da senha, sessões por token e perfil
   admin.ts               papel de administrador e administrador inicial
+  escopo.ts              painéis que cada administrador alcança
   limite.ts              freio de tentativas de senha
   cli-admin.ts           socorro: `npm run admin -- listar | promover <e-mail>`
   paineis.ts             painéis iniciais — lidos só no banco vazio
@@ -753,6 +755,12 @@ criar conta de administrador ──→ pedido em Administração → Administrad
   cadastro do painel. Todo painel precisa de um administrador ativo como
   responsável: o único de um painel não pode ser desmarcado, removido,
   desativado nem excluído (nem pelo `npm run admin`) antes de haver outro.
+- **Cada um só alcança os seus painéis** (`escopo.ts`): Acessos, Andamento,
+  Aprovações, Certificados, Documentos e Painéis e checklists mostram só o que
+  é deles, e o servidor recusa o resto (403 `painel-de-outro`), downloads
+  inclusive. Os avisos por e-mail também vão só aos responsáveis; o webhook
+  recebe todos. Ficam visíveis a todos o painel sem nenhum administrador ativo
+  como responsável e os registros de painel já excluído.
 - **Cada decisão tem nome:** liberações, prazos, retiradas e aprovações de
   administrador registram quem fez.
 - **Freio de tentativas:** 5 senhas erradas para o mesmo e-mail, do mesmo
@@ -900,7 +908,7 @@ sistema é não perdê-los.
 - **Alertas.** A tela Sistema avisa quando não há destino fora do disco dos
   dados, quando uma cópia falhou, quando falta espaço ou quando algum
   documento não tem cópia íntegra.
-- **Só administradores consultam** (aba **Documentos**). Qualquer conta logada
+- **Só os administradores responsáveis pelo painel consultam** (aba **Documentos**). Qualquer conta logada
   envia (`PUT /api/pdfs/:uid`), sem exigir o acesso ao painel valendo: o PDF
   pode ter sido gerado offline antes de o prazo vencer. O servidor recusa o
   que não for PDF ou passar de 100 MB.

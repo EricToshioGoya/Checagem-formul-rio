@@ -1,5 +1,6 @@
 import { banco } from './banco.js';
 import { paraBusca } from './documentos.js';
+import { noEscopo, paineisDoAdmin } from './escopo.js';
 import { lerPagina } from './paginacao.js';
 import { ErroHttp, exigirAdmin, type Contexto } from './rotas.js';
 
@@ -31,7 +32,8 @@ const UNIAO = `
          v.id AS verificacaoId, v.estado AS situacao, v.versao AS versao,
          NULL AS numero, NULL AS certificacaoId, v.categoria AS envioCategoria,
          d.busca || ' ' || COALESCE(v.busca, '') AS busca,
-         i.situacao AS integridade, i.verificadoEm AS verificadoEm, d.codigo AS codigo
+         i.situacao AS integridade, i.verificadoEm AS verificadoEm, d.codigo AS codigo,
+         d.painelId AS painelId
     FROM pdfs_emitidos d
     LEFT JOIN usuarios u ON u.id = d.usuarioId
     LEFT JOIN verificacoes v ON v.pdfUid = d.uid AND v.estado <> 'recebendo'
@@ -43,7 +45,7 @@ const UNIAO = `
          c.painelNome, c.montadorNome,
          c.verificacaoId, 'aprovada', NULL, c.numero, c.certificacaoId,
          CASE WHEN c.verificacaoId IS NULL THEN NULL ELSE 'certificado' END,
-         c.busca, i.situacao, i.verificadoEm, NULL
+         c.busca, i.situacao, i.verificadoEm, NULL, c.painelId
     FROM certificados_anexos c
     LEFT JOIN integridade_arquivos i ON i.uid = c.uid`;
 
@@ -54,9 +56,9 @@ export const rotasDocumentos: Record<string, Manipulador> = {
    * `situacao` e período (`de` e `ate`, em milissegundos, inclusivos).
    */
   'GET /api/admin/documentos': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
-    const condicoes: string[] = [];
+    const condicoes = [noEscopo(meus, 'doc.painelId')];
     const valores: Array<string | number> = [];
 
     for (const termo of paraBusca(ctx.consulta.get('busca') ?? '').split(/\s+/).filter(Boolean)) {
@@ -87,7 +89,7 @@ export const rotasDocumentos: Record<string, Manipulador> = {
       condicoes.push('doc.em <= ?');
       valores.push(ate);
     }
-    const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
+    const onde = `WHERE ${condicoes.join(' AND ')}`;
 
     const total = Number(
       ((await banco.prepare(`SELECT COUNT(*) AS n FROM (${UNIAO}) doc ${onde}`).get(...valores)) as { n: number }).n,

@@ -296,6 +296,8 @@ export interface PedidoAdminApi {
 }
 
 export interface ResumoAdmin {
+  /** Quantos painéis o administrador alcança. */
+  paineis?: number;
   pedidosAdmin: number;
   acessosPendentes: number;
   /** PDFs de verificação aguardando aprovação. */

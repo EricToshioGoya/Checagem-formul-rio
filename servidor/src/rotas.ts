@@ -25,6 +25,7 @@ import { deveNascerAdmin, promoverAdmin, quantosAdmins } from './admin.js';
 import { registrar, ultimasAlteracoes } from './auditoria.js';
 import { erroUnicoResponsavel, exigirPaineisCobertosSem, travarPaineis } from './contas.js';
 import { avisar } from './avisos.js';
+import { emailsDosResponsaveis, exigirPainelDoAdmin, noEscopo, paineisDoAdmin } from './escopo.js';
 import { violaUnicidade } from './bd.js';
 import { dataHoraLocal, PASTA_APP } from './configuracao.js';
 import { chaveTentativa, esperaRestante, limparFalhas, registrarFalha } from './limite.js';
@@ -55,6 +56,7 @@ import {
   existe as formularioExiste,
   listarEntradasPorPainelId,
   obterDefinicao,
+  painelDoFormulario,
   salvarDefinicao,
 } from './formularios.js';
 import {
@@ -659,16 +661,13 @@ export const rotas: Record<string, Manipulador> = {
             )
             .run(painelId, eu.id, r.data.mensagem ?? null, agora);
 
-    // Quem decide é a administração. Os responsáveis do painel (que são
-    // administradores) recebem o aviso; sem nenhum, vai a todos os administradores.
-    const responsaveis = (await mapaResponsaveis()).get(painelId) ?? [];
     await avisar({
             assunto: `Pedido de acesso: ${painel.nome}`,
             texto:
               `${eu.nome} (${eu.email}) pediu acesso ao painel ${painel.nome}.` +
               (r.data.mensagem ? `\nMensagem: "${r.data.mensagem}"` : '') +
               '\n\nAprove ou recuse em Administração → Acessos.',
-            emails: [...new Set([...responsaveis, ...(await emailsDosAdmins())])],
+            emails: await emailsDosResponsaveis(painelId),
             rota: '#/admin?aba=acessos',
           });
 
@@ -679,20 +678,28 @@ export const rotas: Record<string, Manipulador> = {
 
   /** Contadores para os selos do cabeçalho e das abas. */
   'GET /api/admin/resumo': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const contar = async (sql: string) => Number(((await banco.prepare(sql).get()) as { n: number }).n);
     return {
+      // Zero mostra o aviso de que nenhum painel foi atribuído.
+      paineis: meus.size,
       pedidosAdmin: await contar("SELECT COUNT(*) AS n FROM pedidos_admin WHERE status = 'pendente'"),
-      acessosPendentes: await contar("SELECT COUNT(*) AS n FROM solicitacoes WHERE status = 'pendente'"),
+      acessosPendentes: await contar(
+              `SELECT COUNT(*) AS n FROM solicitacoes WHERE status = 'pendente' AND ${noEscopo(meus, 'painelId')}`,
+            ),
       // Selos das abas Aprovações (PDF do projeto) e Certificados (checklist
       // que contém certificado, e as solicitações antigas).
       verificacoesPendentes: await contar(
-              "SELECT COUNT(*) AS n FROM verificacoes WHERE estado = 'aguardando' AND categoria = 'verificacao'",
+              `SELECT COUNT(*) AS n FROM verificacoes
+                WHERE estado = 'aguardando' AND categoria = 'verificacao' AND ${noEscopo(meus, 'painelId')}`,
             ),
       certificadosPendentes: await contar(
-              "SELECT COUNT(*) AS n FROM verificacoes WHERE estado = 'aguardando' AND categoria = 'certificado'",
+              `SELECT COUNT(*) AS n FROM verificacoes
+                WHERE estado = 'aguardando' AND categoria = 'certificado' AND ${noEscopo(meus, 'painelId')}`,
             ),
-      certificacoesPendentes: await contar("SELECT COUNT(*) AS n FROM certificacoes WHERE estado = 'enviada'"),
+      certificacoesPendentes: await contar(
+              `SELECT COUNT(*) AS n FROM certificacoes WHERE estado = 'enviada' AND ${noEscopo(meus, 'painelId')}`,
+            ),
     };
   },
 
@@ -904,10 +911,11 @@ export const rotas: Record<string, Manipulador> = {
   // ---------------------------------------------------- admin › painéis
 
   'GET /api/admin/paineis': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const linhas = (await banco
           .prepare(
-            'SELECT id, slug, nome, descricao, certificado, signatario, ordem, criadoEm FROM paineis ORDER BY ordem, id',
+            `SELECT id, slug, nome, descricao, certificado, signatario, ordem, criadoEm FROM paineis
+              WHERE ${noEscopo(meus, 'id')} ORDER BY ordem, id`,
           )
           .all()) as Array<Record<string, unknown>>;
     const responsaveis = await mapaResponsaveis();
@@ -1013,6 +1021,7 @@ export const rotas: Record<string, Manipulador> = {
       | { nome: string; certificado: string | null }
       | undefined;
     if (!antes) throw new ErroHttp(404, 'Painel não encontrado.');
+    await exigirPainelDoAdmin(eu, id);
     const responsaveisAntes = (await mapaResponsaveis()).get(id) ?? [];
 
     // O `slug` não muda ao renomear: ele amarra o painel aos formulários do
@@ -1068,6 +1077,7 @@ export const rotas: Record<string, Manipulador> = {
       | { nome: string }
       | undefined;
     if (!painel) throw new ErroHttp(404, 'Painel não encontrado.');
+    await exigirPainelDoAdmin(eu, id);
     // As solicitações, os responsáveis e as cópias sincronizadas saem em
     // cascata. O que está só nos aparelhos não é tocado. As fotos vão para a
     // lixeira depois da transação, como em toda exclusão.
@@ -1084,20 +1094,20 @@ export const rotas: Record<string, Manipulador> = {
   // --------------------------------------------------- admin › acessos
 
   /**
-   * Os acessos de todos os painéis, agrupados por conta — a página é de
+   * Os acessos dos painéis do administrador, agrupados por conta — a página é de
    * contas —, mais os painéis que a tela precisa para liberar um acesso novo.
    * `agora` é o relógio do servidor: a contagem regressiva da tela se acerta
    * por ele, e não pelo do aparelho.
    */
   'GET /api/admin/acessos': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const agora = Date.now();
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
     const filtro = ctx.consulta.get('filtro') ?? 'todos';
     const busca = (ctx.consulta.get('busca') ?? '').trim();
     const painelId = Number(ctx.consulta.get('painel')) || null;
 
-    const condicoes: string[] = [];
+    const condicoes = [noEscopo(meus, 's.painelId')];
     const valores: Array<string | number> = [];
     if (painelId) {
       condicoes.push('s.painelId = ?');
@@ -1119,7 +1129,7 @@ export const rotas: Record<string, Manipulador> = {
       condicoes.push("(s.status IN ('recusada', 'revogada') OR (s.status = 'aprovada' AND s.expiraEm <= ?))");
       valores.push(agora);
     }
-    const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
+    const onde = `WHERE ${condicoes.join(' AND ')}`;
     const base = `FROM solicitacoes s
            JOIN paineis  p ON p.id = s.painelId
            JOIN usuarios u ON u.id = s.usuarioId
@@ -1166,7 +1176,7 @@ export const rotas: Record<string, Manipulador> = {
                               u.id AS usuarioId, u.nome AS usuarioNome, u.email AS usuarioEmail,
                               d.nome AS decididoPorNome, ${peso} AS peso
                          ${base}
-                         ${onde ? 'AND' : 'WHERE'} s.usuarioId IN (${contasDaPagina.map(() => '?').join(', ')})
+                         AND s.usuarioId IN (${contasDaPagina.map(() => '?').join(', ')})
                      ) linhas
               ORDER BY peso, CASE WHEN peso = 1 THEN expiraEm END,
                        COALESCE(decididoEm, criadoEm) DESC`,
@@ -1183,12 +1193,12 @@ export const rotas: Record<string, Manipulador> = {
            COALESCE(SUM((status = 'aprovada' AND expiraEm > ? AND expiraEm <= ?)::int), 0) AS vencendo,
            COALESCE(SUM((status = 'pendente')::int), 0) AS pendentes,
            COALESCE(SUM((status IN ('recusada', 'revogada') OR (status = 'aprovada' AND expiraEm <= ?))::int), 0) AS encerrados
-         FROM solicitacoes`,
+         FROM solicitacoes WHERE ${noEscopo(meus, 'painelId')}`,
           )
           .get(agora, agora, agora, agora + JANELA_VENCENDO_MS, agora)) as Record<string, number>;
 
     const paineis = (await banco
-          .prepare('SELECT id, nome FROM paineis ORDER BY ordem, id')
+          .prepare(`SELECT id, nome FROM paineis WHERE ${noEscopo(meus, 'id')} ORDER BY ordem, id`)
           .all()) as Array<{ id: number; nome: string }>;
 
     return {
@@ -1259,6 +1269,7 @@ export const rotas: Record<string, Manipulador> = {
       painelIds.map(async (id) => ((await nomePainel.get(id)) as { nome: string } | undefined)?.nome),
     );
     if (nomes.some((n) => n === undefined)) throw new ErroHttp(404, 'Painel não encontrado.');
+    await exigirPainelDoAdmin(eu, ...painelIds);
 
     const agora = Date.now();
     const expiraEm = calcularExpiracao(validade, agora);
@@ -1283,6 +1294,7 @@ export const rotas: Record<string, Manipulador> = {
       | Solicitacao
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Acesso não encontrado.');
+    await exigirPainelDoAdmin(eu, linha.painelId);
 
     const agora = Date.now();
     const expiraEm = calcularExpiracao(r.data.validade, agora);
@@ -1302,6 +1314,7 @@ export const rotas: Record<string, Manipulador> = {
       | Solicitacao
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Acesso não encontrado.');
+    await exigirPainelDoAdmin(eu, linha.painelId);
 
     const atual = statusEfetivo(linha.status, linha.expiraEm);
     if (atual !== 'aprovada' && atual !== 'pendente') {
@@ -1340,6 +1353,7 @@ export const rotas: Record<string, Manipulador> = {
       | Solicitacao
       | undefined;
     if (!linha) throw new ErroHttp(404, 'Acesso não encontrado.');
+    await exigirPainelDoAdmin(eu, linha.painelId);
 
     const atual = statusEfetivo(linha.status, linha.expiraEm);
     if (atual === 'aprovada' || atual === 'pendente') {
@@ -1414,9 +1428,10 @@ export const rotas: Record<string, Manipulador> = {
 
   /** Um checklist com a definição inteira: é o que o editor abre. */
   'GET /api/admin/formularios/:id': async (ctx) => {
-    exigirAdmin(ctx);
+    const eu = exigirAdmin(ctx);
     const definicao = await obterDefinicao(ctx.params.id);
     if (!definicao) throw new ErroHttp(404, 'Checklist não encontrado.');
+    await exigirPainelDoAdmin(eu, await painelDoFormulario(ctx.params.id));
     return { definicao };
   },
 
@@ -1430,6 +1445,7 @@ export const rotas: Record<string, Manipulador> = {
           .prepare('SELECT id, slug, nome FROM paineis WHERE id = ?')
           .get(painelId)) as { id: number; slug: string; nome: string } | undefined;
     if (!painel) throw new ErroHttp(404, 'Painel não encontrado.');
+    await exigirPainelDoAdmin(eu, painelId);
     if (!(await obterTipo(r.data.tipo))) throw new ErroHttp(400, 'Tipo de checklist não cadastrado.');
 
     const formulario = await criarParaPainel({
@@ -1457,6 +1473,7 @@ export const rotas: Record<string, Manipulador> = {
 
     const id = ctx.params.id;
     if (!(await formularioExiste(id))) throw new ErroHttp(404, 'Checklist não encontrado.');
+    await exigirPainelDoAdmin(eu, await painelDoFormulario(id));
     const enviada = r.data.definicao as { emiteCertificado?: unknown; tipo?: unknown } | null;
     const anterior = await obterDefinicao(id);
     if (typeof enviada?.tipo === 'string' && enviada.tipo !== anterior?.tipo && !(await obterTipo(enviada.tipo))) {
@@ -1505,6 +1522,8 @@ export const rotas: Record<string, Manipulador> = {
   'DELETE /api/admin/formularios/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
     const nome = (await obterDefinicao(ctx.params.id))?.nome ?? ctx.params.id;
+    // Checklist inexistente dá nulo aqui, e a exclusão responde 404.
+    await exigirPainelDoAdmin(eu, await painelDoFormulario(ctx.params.id));
     // O que os montadores já preencheram vive no aparelho deles, referenciado
     // por `formId`, e não é tocado aqui.
     if (!(await excluirFormulario(ctx.params.id))) {

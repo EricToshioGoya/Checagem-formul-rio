@@ -13,12 +13,12 @@ import {
   primeiroErro,
   type ItemNaoConforme,
 } from './esquemas.js';
+import { emailsDosResponsaveis, exigirPainelDoAdmin, noEscopo, paineisDoAdmin } from './escopo.js';
 import { obterDefinicao, painelDoFormulario } from './formularios.js';
 import { existeMidia, gravarMidia, hashEtamanhoDaMidia, moverParaLixeira, uidValido } from './midias.js';
 import {
   ErroHttp,
   RespostaArquivo,
-  emailsDosAdmins,
   exigirAcessoAoPainel,
   exigirAdmin,
   exigirSessao,
@@ -531,7 +531,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
               `${eu.nome} (${eu.email}) enviou a solicitação do painel ${painel?.nome ?? ''}` +
               (dados.tagPainel ? ` — TAG ${dados.tagPainel}` : '') +
               '.\n\nAnalise em Administração → Certificados → Solicitações antigas.',
-            emails: await emailsDosAdmins(),
+            emails: await emailsDosResponsaveis(Number(l.painelId)),
             rota: '#/admin?aba=certificados&secao=antigas',
           });
     return { ok: true };
@@ -582,13 +582,13 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
 
   /** Solicitações por estado (padrão: as enviadas, à espera de validação). */
   'GET /api/admin/certificacoes': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const estado = (ctx.consulta.get('estado') ?? 'enviada') as Estado;
     const linhas = (await banco
           .prepare(
             `SELECT c.*, u.nome AS usuarioNome, u.email AS usuarioEmail
            FROM certificacoes c JOIN usuarios u ON u.id = c.usuarioId
-          WHERE c.estado = ? ORDER BY c.atualizadoEm ASC`,
+          WHERE c.estado = ? AND ${noEscopo(meus, 'c.painelId')} ORDER BY c.atualizadoEm ASC`,
           )
           .all(estado)) as unknown as Array<Linha & { usuarioNome: string; usuarioEmail: string }>;
 
@@ -621,11 +621,12 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
 
   /** A solicitação inteira para a tela de análise: dados, respostas, fotos e o checklist. */
   'GET /api/admin/certificacoes/:id': async (ctx) => {
-    exigirAdmin(ctx);
+    const eu = exigirAdmin(ctx);
     const l = (await banco.prepare('SELECT * FROM certificacoes WHERE id = ?').get(Number(ctx.params.id))) as
       | Linha
       | undefined;
     if (!l) throw new ErroHttp(404, 'Solicitação não encontrada.');
+    await exigirPainelDoAdmin(eu, Number(l.painelId));
     const montador = (await banco.prepare('SELECT nome, email FROM usuarios WHERE id = ?').get(Number(l.usuarioId))) as
       | { nome: string; email: string }
       | undefined;
@@ -662,6 +663,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
     const id = Number(ctx.params.id);
     const l = (await banco.prepare('SELECT * FROM certificacoes WHERE id = ?').get(id)) as Linha | undefined;
     if (!l) throw new ErroHttp(404, 'Solicitação não encontrada.');
+    await exigirPainelDoAdmin(eu, Number(l.painelId));
     if (l.numero) {
       throw new ErroHttp(409, `Solicitação já aprovada sob o número ${l.numero}. O número é imutável.`);
     }
@@ -779,6 +781,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
     const id = Number(ctx.params.id);
     const l = (await banco.prepare('SELECT * FROM certificacoes WHERE id = ?').get(id)) as Linha | undefined;
     if (!l) throw new ErroHttp(404, 'Solicitação não encontrada.');
+    await exigirPainelDoAdmin(eu, Number(l.painelId));
     if (!l.numero || (l.estado !== 'aprovada' && l.estado !== 'emitida')) {
       throw new ErroHttp(409, 'Só uma solicitação aprovada recebe o arquivo do certificado.');
     }
@@ -832,6 +835,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
     const id = Number(ctx.params.id);
     const l = (await banco.prepare('SELECT * FROM certificacoes WHERE id = ?').get(id)) as Linha | undefined;
     if (!l) throw new ErroHttp(404, 'Solicitação não encontrada.');
+    await exigirPainelDoAdmin(eu, Number(l.painelId));
     if (l.estado !== 'enviada') throw new ErroHttp(409, 'Só uma solicitação enviada pode ser devolvida.');
     conferirVersaoAnalisada(l, r.data.versao);
 
@@ -894,26 +898,31 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
     return new RespostaArquivo(await documentoGuardado(anexoUid, Number(anexo.tamanho)), anexo.mime);
   },
 
-  /** A administração baixa qualquer certificado anexado. */
+  /** A administração baixa os certificados anexados dos seus painéis. */
   'GET /api/admin/certificados/:uid/arquivo': async (ctx) => {
-    exigirAdmin(ctx);
+    const eu = exigirAdmin(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador do certificado inválido.');
-    const anexo = (await banco.prepare('SELECT mime, sha256, tamanho FROM certificados_anexos WHERE uid = ?').get(uid)) as
-      | { mime: string; sha256: string; tamanho: number }
+    const anexo = (await banco.prepare('SELECT mime, sha256, tamanho, painelId FROM certificados_anexos WHERE uid = ?').get(uid)) as
+      | { mime: string; sha256: string; tamanho: number; painelId: number | null }
       | undefined;
     if (!anexo) throw new ErroHttp(404, 'Certificado não encontrado.');
+    await exigirPainelDoAdmin(eu, anexo.painelId);
     return new RespostaArquivo(await documentoGuardado(uid, Number(anexo.tamanho)), anexo.mime);
   },
 
-  /** Registro das emissões: todos os certificados numerados, com o arquivo anexado. */
+  /** Registro das emissões dos painéis do administrador, com o arquivo anexado. */
   'GET /api/admin/certificados': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     // Sem busca, os 500 mais recentes; com ela, procura em todo o registro
     // (um código antigo continua achável).
     const termos = paraBusca(ctx.consulta.get('busca') ?? '').split(' ').filter(Boolean);
     const todas = (await banco
-          .prepare(`SELECT * FROM certificados ORDER BY emitidoEm DESC${termos.length ? '' : ' LIMIT 500'}`)
+          .prepare(
+            // O registro guarda o painel pelo `slug`; sem painel com ele, foi excluído.
+            `SELECT c.* FROM certificados c LEFT JOIN paineis p ON p.slug = c.painelSlug
+              WHERE ${noEscopo(meus, 'p.id')} ORDER BY c.emitidoEm DESC${termos.length ? '' : ' LIMIT 500'}`,
+          )
           .all()) as Array<Record<string, unknown>>;
     const linhas = termos.length
       ? todas
