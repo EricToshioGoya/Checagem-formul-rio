@@ -128,7 +128,7 @@ export async function aplicarAtualizacoesFormularios(): Promise<void> {
         const atual = validarDefinicao(JSON.parse(linha.definicao));
         const mesclada = mesclarDefinicao(atual, { ...semente, id: atual.id }, atualizacao);
         await banco
-          .prepare('UPDATE formularios SET definicao = ?, atualizadoEm = ? WHERE id = ?')
+          .prepare('UPDATE formularios SET definicao = ?, atualizadoEm = ?, versao = versao + 1, edicaoUid = NULL WHERE id = ?')
           .run(JSON.stringify(mesclada), agora, linha.id);
       }
       await banco

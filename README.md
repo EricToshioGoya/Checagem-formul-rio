@@ -199,6 +199,13 @@ os ensaios 61439 entram como `ensaios-rotina-61439`,
 `ensaios-rotina-61439-system-pro-e-power` e `ensaios-rotina-61439-safr` —,
 porque no banco cada checklist pertence a um painel e é editado ali.
 
+**Códigos e edição simultânea.** As respostas se ligam ao id da etapa (`S4.5`).
+Por isso o id de uma etapa, seção ou checklist excluído não é usado de novo: a
+etapa criada depois recebe o número seguinte (`formularios.idsUsados` e
+`formularios_excluidos`). Cada gravação do construtor informa a versão que a
+pessoa abriu; se outra pessoa gravou nesse meio-tempo, o servidor recusa (409)
+e a tela avisa quem alterou e pede para recarregar.
+
 Todos nascem com `RESPONSAVEL_PADRAO`, hoje `ericg10456@gmail.com`. **Isso é
 semente, não configuração corrente:** com painéis no banco, o arquivo deixa de
 ser lido, para que uma reinicialização não desfaça o que o administrador

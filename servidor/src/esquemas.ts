@@ -3,6 +3,8 @@ import { ehMimeDeVideo, MIMES_VIDEO, TAMANHO_MAXIMO_PDF, TAMANHO_MAXIMO_VIDEO } 
 import { PADRAO_ID_TIPO } from '../../compartilhado/tiposChecklist.js';
 import { z } from 'zod';
 
+const uidSchema = z.string().regex(UID, 'Identificador inválido.');
+
 /**
  * Validação de tudo que chega pela rede. Nenhum handler lê `body` cru:
  * o corpo passa por um destes esquemas antes de virar SQL.
@@ -141,6 +143,10 @@ export const formularioSchema = z.object({
   nome: linha(2, 200, 'Informe o nome do checklist.', 'Nome do checklist longo demais.'),
   ativo: z.boolean().optional().default(true),
   definicao: z.unknown(),
+  /** Versão que a tela abriu. Ausente no aplicativo antigo, que o servidor manda atualizar. */
+  versaoBase: z.number().int().min(1).optional(),
+  /** A janela do construtor que está gravando. */
+  edicaoUid: uidSchema.optional(),
 });
 
 export const decisaoSchema = z.object({
@@ -182,8 +188,6 @@ export const prazoAcessoSchema = z.object({
 });
 
 // ---------------------------------------------------------- sincronização
-
-const uidSchema = z.string().regex(UID, 'Identificador inválido.');
 
 /** Tipos de arquivo que o aparelho grava: foto comprimida em JPEG, anexo em PDF e vídeo. */
 export const MIMES_MIDIA = [

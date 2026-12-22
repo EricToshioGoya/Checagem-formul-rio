@@ -269,25 +269,35 @@ function sufixo(id: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** Ids de todas as seções e etapas da definição. */
+export function idsDaDefinicao(definicao: Pick<DefinicaoFormulario, 'secoes'>): string[] {
+  return definicao.secoes.flatMap((s) => [s.id, ...s.etapas.map((e) => e.id)]);
+}
+
 /**
- * Próximo id livre de seção. Usa o maior em uso mais um, e não a quantidade:
- * apagar S2 de S1..S3 precisa continuar gerando S4, senão o id novo colidiria
- * com o S3 que ficou.
+ * Próximo id livre de seção: o maior que o checklist já teve, mais um. Os
+ * excluídos (`usados`) também contam — as respostas gravadas se ligam ao id, e
+ * reaproveitá-lo mostraria a resposta antiga na seção nova.
  */
-export function proximoIdSecao(secoes: readonly Secao[]): string {
-  const maior = secoes.reduce((m, s) => Math.max(m, sufixo(s.id)), 0);
+export function proximoIdSecao(secoes: readonly Secao[], usados: Iterable<string> = []): string {
+  let maior = secoes.reduce((m, s) => Math.max(m, sufixo(s.id)), 0);
+  for (const id of usados) if (/^S\d+$/.test(id)) maior = Math.max(maior, sufixo(id));
   return `S${maior + 1}`;
 }
 
 /** Próximo id livre de etapa dentro da seção, pela mesma regra. */
-export function proximoIdEtapa(secao: Secao): string {
-  const maior = secao.etapas.reduce((m, e) => Math.max(m, sufixo(e.id)), 0);
-  return `${secao.id}.${maior + 1}`;
+export function proximoIdEtapa(secao: Secao, usados: Iterable<string> = []): string {
+  const prefixo = `${secao.id}.`;
+  let maior = secao.etapas.reduce((m, e) => Math.max(m, sufixo(e.id)), 0);
+  for (const id of usados) {
+    if (id.startsWith(prefixo) && /^\d+$/.test(id.slice(prefixo.length))) maior = Math.max(maior, sufixo(id));
+  }
+  return `${prefixo}${maior + 1}`;
 }
 
-export function novaEtapa(secao: Secao): Etapa {
+export function novaEtapa(secao: Secao, usados: Iterable<string> = []): Etapa {
   return {
-    id: proximoIdEtapa(secao),
+    id: proximoIdEtapa(secao, usados),
     descricao: 'Nova verificação',
     tipoResposta: 'check_com_foto',
     observacao: true,
@@ -298,8 +308,8 @@ export function novaEtapa(secao: Secao): Etapa {
   };
 }
 
-export function novaSecao(secoes: readonly Secao[]): Secao {
-  return { id: proximoIdSecao(secoes), titulo: 'Nova seção', etapas: [] };
+export function novaSecao(secoes: readonly Secao[], usados: Iterable<string> = []): Secao {
+  return { id: proximoIdSecao(secoes, usados), titulo: 'Nova seção', etapas: [] };
 }
 
 /** O formulário que nasce junto com um painel, pronto para ser construído. */

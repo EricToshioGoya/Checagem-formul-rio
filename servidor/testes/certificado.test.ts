@@ -162,6 +162,7 @@ describe('checklist que contém certificado', () => {
     const r = await admin.pedir('PUT', `/api/admin/formularios/${formId}`, {
       nome: 'Inspeção final com certificado',
       ativo: true,
+      versaoBase: 1,
       definicao: definicao(formId, 'Inspeção final com certificado', {
         emiteCertificado: true,
         modeloCertificado: { uid: novoUid(), nomeArquivo: 'x.pdf' },
@@ -171,6 +172,7 @@ describe('checklist que contém certificado', () => {
     await admin.ok('PUT', `/api/admin/formularios/${formId}`, {
       nome: 'Inspeção final com certificado',
       ativo: true,
+      versaoBase: 1,
       definicao: definicao(formId, 'Inspeção final com certificado', {
         emiteCertificado: true,
         modeloCertificado: { uid: modeloUid, nomeArquivo: 'Modelo ABB.pdf', paginas: 2 },
@@ -180,6 +182,7 @@ describe('checklist que contém certificado', () => {
     await admin.ok('PUT', `/api/admin/formularios/${semModelo}`, {
       nome: 'Sem modelo ainda',
       ativo: true,
+      versaoBase: 1,
       definicao: definicao(semModelo, 'Sem modelo ainda', { emiteCertificado: true }),
     });
     const { formularios } = await montador.ok('GET', `/api/paineis/${painel.id}/formularios`);
@@ -319,6 +322,7 @@ describe('checklist que contém certificado', () => {
     await admin.ok('PUT', `/api/admin/formularios/${id}`, {
       nome: 'Checklist que será excluído',
       ativo: true,
+      versaoBase: 1,
       definicao: definicao(id, 'Checklist que será excluído', {
         emiteCertificado: true,
         modeloCertificado: { uid: modeloUid, nomeArquivo: 'Modelo ABB.pdf', paginas: 2 },

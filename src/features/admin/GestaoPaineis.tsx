@@ -46,7 +46,6 @@ const VAZIO: Rascunho = {
 interface Aberto {
   formId: string;
   painelNome: string;
-  ativo: boolean;
 }
 
 /**
@@ -199,7 +198,6 @@ export function GestaoPaineis({ onAlterado }: { onAlterado?: () => void }) {
       setAberto({
         formId: formulario.id,
         painelNome: painel.nome,
-        ativo: formulario.ativo,
       });
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível criar o checklist.');
@@ -259,7 +257,6 @@ export function GestaoPaineis({ onAlterado }: { onAlterado?: () => void }) {
       <ConstrutorChecklist
         formId={aberto.formId}
         painelNome={aberto.painelNome}
-        ativoInicial={aberto.ativo}
         tipos={tipos}
         onVoltar={() => {
           setAberto(null);
@@ -444,7 +441,6 @@ export function GestaoPaineis({ onAlterado }: { onAlterado?: () => void }) {
                             setAberto({
                               formId: f.id,
                               painelNome: p.nome,
-                              ativo: f.ativo,
                             })
                           }
                         >
