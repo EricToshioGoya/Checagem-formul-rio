@@ -1,5 +1,6 @@
 import { banco, emTransacao, type Usuario } from './banco.js';
 import { anonimizar, registrar } from './auditoria.js';
+import { ErroHttp } from './erroHttp.js';
 import { moverParaLixeira, removerRegistrosDeMidias } from './midias.js';
 
 /**
@@ -16,11 +17,47 @@ async function obter(id: number): Promise<Usuario> {
   return conta;
 }
 
+/**
+ * Todo painel precisa de um administrador ativo como responsável. Recusa tirar
+ * de cena (papel, conta) quem é o único de algum painel. Chame dentro da
+ * transação: a trava nos painéis impede que dois administradores se retirem ao
+ * mesmo tempo e deixem o painel sem ninguém.
+ */
+export async function exigirPaineisCobertosSem(conta: Pick<Usuario, 'email' | 'papel' | 'ativo'>): Promise<void> {
+  // Quem não é administrador ativo já não conta como responsável.
+  if (conta.papel !== 'admin' || !conta.ativo) return;
+  await travarPaineis();
+  const descobertos = (await banco
+    .prepare(
+      `SELECT p.nome FROM painel_responsaveis r JOIN paineis p ON p.id = r.painelId
+        WHERE r.email = ? AND NOT EXISTS (
+          SELECT 1 FROM painel_responsaveis o JOIN usuarios u ON u.email = o.email
+           WHERE o.painelId = r.painelId AND o.email <> r.email AND u.papel = 'admin' AND u.ativo = 1)
+        ORDER BY p.ordem, p.id`,
+    )
+    .all(conta.email)) as Array<{ nome: string }>;
+  if (descobertos.length) throw erroUnicoResponsavel(descobertos.map((p) => p.nome));
+}
+
+/** Trava os painéis até o fim da transação: as trocas de responsáveis entram em fila. */
+export async function travarPaineis(): Promise<void> {
+  await banco.prepare('SELECT id FROM paineis ORDER BY id FOR UPDATE').all();
+}
+
+export function erroUnicoResponsavel(paineis: string[]): ErroHttp {
+  return new ErroHttp(
+    409,
+    `Único responsável por: ${paineis.join(', ')}. Atribua outro administrador a ${paineis.length === 1 ? 'esse painel' : 'esses painéis'} antes.`,
+    'unico-responsavel',
+  );
+}
+
 /** A conta não entra mais, e as sessões abertas caem na hora. Os dados ficam. */
 export async function desativarConta(id: number, autor: Autor): Promise<void> {
   const conta = await obter(id);
   if (!conta.ativo) return;
   await emTransacao(async () => {
+        await exigirPaineisCobertosSem(conta);
         await banco.prepare('UPDATE usuarios SET ativo = 0, desativadoEm = ? WHERE id = ?').run(Date.now(), id);
         await banco.prepare('DELETE FROM sessoes WHERE usuarioId = ?').run(id);
         await registrar({ autor, acao: 'desativou a conta', alvoTipo: 'conta', alvoId: id, alvo: `${conta.nome} (${conta.email})` });
@@ -61,6 +98,7 @@ export async function excluirConta(id: number, autor: Autor): Promise<{ paineis:
   const paineis = await paineisComoResponsavel(conta.email);
 
   const fotos = await emTransacao(async () => {
+      await exigirPaineisCobertosSem(conta);
       await banco.prepare('DELETE FROM painel_responsaveis WHERE email = ?').run(conta.email);
       // Decisões que a pessoa tomou continuam valendo, só sem o autor.
       await banco.prepare('UPDATE solicitacoes SET decididoPor = NULL WHERE decididoPor = ?').run(id);

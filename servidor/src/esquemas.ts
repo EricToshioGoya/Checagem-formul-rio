@@ -106,6 +106,14 @@ export const painelSchema = z
     path: ['certificado'],
   });
 
+/** Painéis de um administrador: a lista inteira, e não só o que mudou. */
+export const paineisDoAdminSchema = z.object({
+  painelIds: z
+    .array(z.number().int().positive(), 'Informe os painéis.')
+    .max(500, 'Painéis demais.')
+    .transform((lista) => [...new Set(lista)]),
+});
+
 export const solicitarSchema = z.object({
   mensagem: z.string().transform(limparLinha).pipe(z.string().max(500)).optional(),
 });

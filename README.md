@@ -720,7 +720,8 @@ administrador. As seções principais:
 - **Sistema** — publicação, avisos e a **guarda dos documentos**: destinos de
   backup, última cópia de cada um, espaço livre, alertas e **Verificar agora**
   (conferência de integridade).
-- **Administradores** — quem administra, e quem pediu para administrar.
+- **Administradores** — quem administra, por quais painéis cada um é responsável
+  (**Editar painéis**), e quem pediu para administrar.
 
 ### Quem é administrador
 
@@ -747,6 +748,11 @@ criar conta de administrador ──→ pedido em Administração → Administrad
   administração só abre depois da aprovação.
 - **Remover** tira o papel e derruba a sessão de administrador na hora.
   Ninguém remove a si mesmo, então sempre resta ao menos um.
+- **Painéis de cada um:** qualquer administrador define, em **Editar painéis**,
+  os painéis de que cada administrador é responsável — é o mesmo vínculo do
+  cadastro do painel. Todo painel precisa de um administrador ativo como
+  responsável: o único de um painel não pode ser desmarcado, removido,
+  desativado nem excluído (nem pelo `npm run admin`) antes de haver outro.
 - **Cada decisão tem nome:** liberações, prazos, retiradas e aprovações de
   administrador registram quem fez.
 - **Freio de tentativas:** 5 senhas erradas para o mesmo e-mail, do mesmo

@@ -275,6 +275,15 @@ export interface AdministradorApi {
   /** Nulo para o administrador inicial, que não passou por aprovação. */
   aprovadoEm: number | null;
   aprovadoPor: string | null;
+  /** Painéis de que é responsável. */
+  painelIds: number[];
+}
+
+/** Painel na aba Administradores, com os e-mails dos responsáveis ativos. */
+export interface PainelResponsaveisApi {
+  id: number;
+  nome: string;
+  responsaveis: string[];
 }
 
 export interface PedidoAdminApi {
