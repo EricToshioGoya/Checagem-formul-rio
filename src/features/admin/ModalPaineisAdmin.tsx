@@ -59,7 +59,8 @@ export function ModalPaineisAdmin({
     >
       <div className="space-y-3">
         <p className="text-sm text-abb-gray">
-          O responsável recebe os avisos de pedido de acesso do painel e o preenche sem pedir acesso.
+          O administrador vê e administra só os painéis marcados: acessos, aprovações, certificados,
+          documentos e checklists. Também recebe os avisos deles e os preenche sem pedir acesso.
         </p>
         <div className="space-y-1.5">
           {paineis.map((p) => {

@@ -10,8 +10,8 @@ import { DetalheAndamento } from './DetalheAndamento';
 const RELEITURA_MS = 60_000;
 
 /**
- * Andamento dos montadores, do que eles sincronizaram, em todos os painéis
- * (só administradores).
+ * Andamento dos montadores, do que eles sincronizaram, nos painéis de que o
+ * administrador é responsável.
  * Quem tem acesso e ainda não enviou nada aparece em 0%. Tocar num projeto
  * abre o que já foi concluído, seção por seção e etapa por etapa.
  */
@@ -53,7 +53,7 @@ export function Andamento({ onSessaoVencida }: { onSessaoVencida?: () => void })
 
       {dados && dados.paineis.length === 0 ? (
         <p className="rounded-xl border border-dashed border-abb-line bg-white p-6 text-center text-sm text-abb-gray">
-          Ainda não há painéis cadastrados.
+          Nenhum painel seu para acompanhar.
         </p>
       ) : dados ? (
         <>

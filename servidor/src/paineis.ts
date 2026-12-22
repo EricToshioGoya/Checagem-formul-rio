@@ -3,8 +3,8 @@
  * vivem no banco e se cadastram na aba Painéis da administração.
  *
  * O responsável de um painel é sempre um administrador, identificado pelo
- * e-mail: recebe os avisos de pedido de acesso e preenche o painel sem pedir
- * acesso. Quem aprova ou recusa os pedidos é qualquer administrador.
+ * e-mail: recebe os avisos do painel, administra o que é dele (ver
+ * `escopo.ts`) e o preenche sem pedir acesso.
  */
 
 /** Responsável usado enquanto os definitivos de cada linha não são informados. */

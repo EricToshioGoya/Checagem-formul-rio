@@ -13,6 +13,7 @@ import { GestaoContas } from './GestaoContas';
 import { GestaoPaineis } from './GestaoPaineis';
 import { Historico } from './Historico';
 import { Sistema } from './Sistema';
+import { Aviso } from '../../shared/componentes/Estado';
 import { plural } from '../../../compartilhado/plural';
 import { sessaoAdminAcabou } from './sessaoAdmin';
 
@@ -48,6 +49,9 @@ const ANTIGAS: Record<string, { aba: Aba; secao?: string }> = {
   'aprovacoes:certificados': { aba: 'certificados', secao: 'emitidos' },
   pdfs: { aba: 'documentos' },
 };
+
+/** Abas que mostram só os painéis de que o administrador é responsável. */
+const POR_PAINEL: Aba[] = ['acessos', 'andamento', 'aprovacoes', 'certificados', 'documentos', 'paineis'];
 
 /** Selos de pendência de cada aba; relidos de tempos em tempos. */
 const RELEITURA_MS = 30_000;
@@ -160,6 +164,13 @@ export function Admin() {
         })}
       </div>
 
+      {resumo?.paineis === 0 && POR_PAINEL.includes(aba) ? (
+        <Aviso>
+          Nenhum painel está atribuído a você, e esta aba mostra só os seus painéis. A atribuição é
+          feita na aba Administradores, em <strong>Editar painéis</strong>.
+        </Aviso>
+      ) : null}
+
       <div role="tabpanel" id={`painel-${aba}`} aria-labelledby={`aba-${aba}`}>
         {antiga ? null : aba === 'acessos' ? (
           <GestaoAcessos onSessaoVencida={sessaoVencida} onAlterado={lerResumo} />
@@ -208,7 +219,7 @@ export function Admin() {
         ) : aba === 'sistema' ? (
           <Sistema onSessaoVencida={sessaoVencida} />
         ) : (
-          <GestaoPaineis />
+          <GestaoPaineis onAlterado={lerResumo} />
         )}
       </div>
     </div>

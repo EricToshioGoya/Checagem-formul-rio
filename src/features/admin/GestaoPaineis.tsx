@@ -71,7 +71,7 @@ interface EdicaoTipo {
  * próprio painel — antes eram duas abas separadas, e o checklist criado numa
  * não tinha como encontrar o painel criado na outra.
  */
-export function GestaoPaineis() {
+export function GestaoPaineis({ onAlterado }: { onAlterado?: () => void }) {
   const [paineis, setPaineis] = useState<PainelAdmin[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [rascunho, setRascunho] = useState<Rascunho | null>(null);
@@ -170,6 +170,7 @@ export function GestaoPaineis() {
       else await api.put(`/api/admin/paineis/${rascunho.id}`, corpo);
       setRascunho(null);
       await carregar();
+      onAlterado?.();
     } catch (e) {
       setErroForm(e instanceof Error ? e.message : 'Não foi possível gravar o painel.');
     } finally {
@@ -182,6 +183,7 @@ export function GestaoPaineis() {
     try {
       await api.delete(`/api/admin/paineis/${painel.id}`);
       await carregar();
+      onAlterado?.();
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Não foi possível excluir o painel.');
     }
@@ -338,9 +340,9 @@ export function GestaoPaineis() {
       </section>
 
       {paineis?.length === 0 ? (
-        <Vazio titulo="Nenhum painel cadastrado">
-          Sem painel cadastrado, a tela de login não tem o que oferecer e
-          ninguém consegue pedir acesso.
+        <Vazio titulo="Nenhum painel seu">
+          Aqui aparecem os painéis de que você é responsável. Cadastre um painel
+          ou peça a atribuição na aba Administradores.
         </Vazio>
       ) : null}
 
@@ -547,8 +549,8 @@ export function GestaoPaineis() {
               <legend className="mb-1 text-base font-semibold">
                 Administradores responsáveis<span className="text-abb-red"> *</span>
                 <span className="block text-sm font-normal text-abb-gray">
-                  Recebem os avisos de pedido de acesso e preenchem este painel sem pedir
-                  acesso. Quem aprova ou recusa pedidos é qualquer administrador, em Acessos.
+                  Só eles veem e administram este painel: acessos, aprovações, certificados,
+                  documentos e checklists. Recebem os avisos dele e o preenchem sem pedir acesso.
                 </span>
               </legend>
               <div className="space-y-1.5">

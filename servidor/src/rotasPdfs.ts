@@ -3,6 +3,7 @@ import { banco, emTransacao } from './banco.js';
 import { documentoGuardado, conferirHashRecebido, paraBusca } from './documentos.js';
 import { gravarMidia, uidValido } from './midias.js';
 import { lerPagina } from './paginacao.js';
+import { exigirPainelDoAdmin, noEscopo, paineisDoAdmin } from './escopo.js';
 import { ErroHttp, exigirAdmin, exigirSessao, RespostaArquivo, type Contexto } from './rotas.js';
 
 /**
@@ -234,9 +235,9 @@ export const rotasPdfs: Record<string, Manipulador> = {
    * projeto e período de emissão (`de` e `ate` em milissegundos, inclusivos).
    */
   'GET /api/admin/pdfs': async (ctx) => {
-    exigirAdmin(ctx);
+    const meus = await paineisDoAdmin(exigirAdmin(ctx));
     const { pagina, porPagina, deslocamento } = lerPagina(ctx.consulta, 25);
-    const condicoes: string[] = [];
+    const condicoes = [noEscopo(meus, 'd.painelId')];
     const valores: Array<string | number> = [];
     for (const termo of paraBusca(ctx.consulta.get('busca') ?? '').split(/\s+/).filter(Boolean)) {
       condicoes.push('instr(d.busca, ?) > 0');
@@ -252,7 +253,7 @@ export const rotasPdfs: Record<string, Manipulador> = {
       condicoes.push('d.emitidoEm <= ?');
       valores.push(ate);
     }
-    const onde = condicoes.length ? `WHERE ${condicoes.join(' AND ')}` : '';
+    const onde = `WHERE ${condicoes.join(' AND ')}`;
 
     const total = Number(
       ((await banco.prepare(`SELECT COUNT(*) AS n FROM pdfs_emitidos d ${onde}`).get(...valores)) as { n: number }).n,
@@ -271,13 +272,14 @@ export const rotasPdfs: Record<string, Manipulador> = {
   },
 
   'GET /api/admin/pdfs/:uid/arquivo': async (ctx) => {
-    exigirAdmin(ctx);
+    const eu = exigirAdmin(ctx);
     const uid = ctx.params.uid.toLowerCase();
     if (!uidValido(uid)) throw new ErroHttp(400, 'Identificador do PDF inválido.');
-    const pdf = (await banco.prepare('SELECT sha256, tamanho FROM pdfs_emitidos WHERE uid = ?').get(uid)) as
-      | { sha256: string; tamanho: number }
+    const pdf = (await banco.prepare('SELECT sha256, tamanho, painelId FROM pdfs_emitidos WHERE uid = ?').get(uid)) as
+      | { sha256: string; tamanho: number; painelId: number | null }
       | undefined;
     if (!pdf) throw new ErroHttp(404, 'PDF não encontrado.');
+    await exigirPainelDoAdmin(eu, pdf.painelId);
     return new RespostaArquivo(await documentoGuardado(uid, Number(pdf.tamanho)), 'application/pdf');
   },
 };
