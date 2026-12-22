@@ -200,6 +200,7 @@ async function retratoDoTipo(
     ...(verificacao.certificado ? { certificado: verificacao.certificado } : {}),
     documento: {
       projeto: documento.projeto,
+      revisoes: verificacao.revisoes,
       tags: documento.tags.filter((t) => doTipo[t.uid]).map((t) => ({ ...t, formIds: doTipo[t.uid] })),
       preenchimentos: documento.preenchimentos.filter((p) => leva(p.tagUid, p.formId)),
       midias: documento.midias.filter((m) => leva(m.tagUid, m.formId)),

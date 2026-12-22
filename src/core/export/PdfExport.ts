@@ -36,6 +36,8 @@ export interface ArquivoGerado {
     verificacao?: {
       tipo: string;
       formIdsPorTag: Record<string, string[]>;
+      /** Revisão de cada checklist que o PDF leva. */
+      revisoes: Record<string, string>;
       certificado?: { tagUid: string; formId: string };
     };
     /** Checklist que contém certificado, mas o PDF não vai para a aba Certificados: o motivo. */
@@ -185,6 +187,9 @@ export async function gerarArquivos(
       pdf.registro.verificacao = {
         tipo,
         formIdsPorTag: Object.fromEntries(paraAprovar.map(([uid, ids]) => [uid!, ids])),
+        revisoes: Object.fromEntries(
+          tags.flatMap((t) => t.formularios.map((f) => [f.definicao.id, f.definicao.revisao])),
+        ),
       };
     }
     arquivos.push(...gerados);
@@ -237,6 +242,7 @@ export async function gerarArquivosChecklist(
       pdf.registro.verificacao = {
         tipo: definicao.tipo,
         formIdsPorTag: { [tag.uid]: [definicao.id] },
+        revisoes: { [definicao.id]: definicao.revisao },
         certificado: { tagUid: tag.uid, formId: definicao.id },
       };
     }

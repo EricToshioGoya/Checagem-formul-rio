@@ -431,6 +431,12 @@ export function GestaoPaineis({ onAlterado }: { onAlterado?: () => void }) {
                               : ' · contém certificado (falta o modelo em PDF)'
                             : ''}
                           {f.ativo ? '' : ' · desativado'}
+                          {f.revisao ? ` · ${f.revisao}` : ''}
+                          {f.revisao && !f.pendente ? null : (
+                            <span className="font-semibold text-abb-red">
+                              {f.revisao ? ' · alterações não publicadas' : ' · não publicado'}
+                            </span>
+                          )}
                         </p>
                       </div>
                       <div className="flex shrink-0 gap-2">

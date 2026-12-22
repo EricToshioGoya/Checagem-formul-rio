@@ -33,6 +33,7 @@ import { CampoLinhas } from './CampoLinhas';
 import { EditorOpcoes } from './EditorOpcoes';
 import { ExigenciasDaEtapa } from './ExigenciasDaEtapa';
 import { CertificadoDoChecklist } from './CertificadoDoChecklist';
+import { PublicacaoDoChecklist, type RevisaoPublicada } from './PublicacaoDoChecklist';
 
 interface Props {
   formId: string;
@@ -52,6 +53,8 @@ interface FormularioEmEdicao {
   versao: number;
   /** Ids que o checklist já teve, inclusive os excluídos. */
   idsUsados: string[];
+  pendente: boolean;
+  revisoes: RevisaoPublicada[];
 }
 
 /** O que a gravação automática leva ao servidor. */
@@ -69,8 +72,8 @@ const campoSelect =
  * É aqui que o checklist ganha forma: as seções (S1, S2…), as verificações de
  * cada uma (S1.1, S1.2…) e, para cada verificação, o que o montador terá de
  * entregar — check, foto e vídeo, em qualquer combinação, ou um valor, um texto
- * ou uma escolha. O que se grava vai para o servidor e vale para todos os
- * montadores aprovados naquele painel.
+ * ou uma escolha. O que se grava vai para o servidor como rascunho; os
+ * montadores aprovados naquele painel recebem o que é publicado.
  *
  * Remover uma verificação não renumera as vizinhas: apagar a S1.5 deixa a S1.6
  * onde está, e a próxima criada é a S1.8 se a maior for a S1.7. Os ids saem
@@ -121,13 +124,22 @@ function Editor({
   /** O servidor recusou a gravação: daqui em diante só recarregando. */
   const [recusa, setRecusa] = useState<string | null>(null);
   const recusado = useRef(false);
+  const [revisoes, setRevisoes] = useState<RevisaoPublicada[]>([]);
+  const [pendente, setPendente] = useState(false);
+
+  /** 409: outra pessoa gravou antes, ou o código já foi usado. */
+  const anotarRecusa = (e: unknown) => {
+    if (!(e instanceof ErroApi) || e.status !== 409) return;
+    recusado.current = true;
+    setRecusa(e.message);
+  };
 
   const gravar = useCallback(
     ({ definicao: nova, ativo: ligado }: Pendente) => {
       const enviar = async () => {
         if (recusado.current) throw new Error('Gravação recusada: recarregue o checklist.');
         try {
-          const r = await api.put<{ versao: number }>(`/api/admin/formularios/${formId}`, {
+          const r = await api.put<{ versao: number; formulario: { pendente: boolean } }>(`/api/admin/formularios/${formId}`, {
             nome: nova.nome,
             ativo: ligado,
             definicao: nova,
@@ -135,11 +147,9 @@ function Editor({
             edicaoUid: edicaoUid.current,
           });
           versao.current = r.versao;
+          setPendente(r.formulario.pendente);
         } catch (e) {
-          if (e instanceof ErroApi && e.status === 409) {
-            recusado.current = true;
-            setRecusa(e.message);
-          }
+          anotarRecusa(e);
           throw e;
         }
         onAlterado();
@@ -157,13 +167,15 @@ function Editor({
     let vivo = true;
     api
       .get<FormularioEmEdicao>(`/api/admin/formularios/${formId}`)
-      .then(({ definicao: d, ativo: ligado, versao: aberta, idsUsados: usados }) => {
+      .then(({ definicao: d, ativo: ligado, versao: aberta, idsUsados: usados, pendente: falta, revisoes: lista }) => {
         if (!vivo) return;
         atual.current = d;
         versao.current = aberta;
         idsUsados.current = new Set(usados);
         ativoAtual.current = ligado;
         setAtivo(ligado);
+        setPendente(falta);
+        setRevisoes(lista);
         setDefinicao(d);
       })
       .catch((e: unknown) =>
@@ -186,6 +198,28 @@ function Editor({
     atual.current = nova;
     setDefinicao(nova);
     agendar({ definicao: nova, ativo: ativoAtual.current });
+  };
+
+  const publicar = async (motivo: string) => {
+    if (!(await descarregar())) throw new Error('As últimas alterações não foram gravadas. Corrija e tente de novo.');
+    await filaDeGravacao.current;
+    try {
+      const r = await api.post<{ revisao: string; dataRevisao: string; versao: number; revisoes: RevisaoPublicada[] }>(
+        `/api/admin/formularios/${formId}/publicacao`,
+        { motivo, versaoBase: versao.current, edicaoUid: edicaoUid.current },
+      );
+      versao.current = r.versao;
+      setPendente(false);
+      setRevisoes(r.revisoes);
+      if (atual.current) {
+        atual.current = { ...atual.current, revisao: r.revisao, dataRevisao: r.dataRevisao };
+        setDefinicao(atual.current);
+      }
+      onAlterado();
+    } catch (e) {
+      anotarRecusa(e);
+      throw e;
+    }
   };
 
   const alterarAtivo = (ligado: boolean) => {
@@ -304,7 +338,7 @@ function Editor({
           {estado === 'salvando' || estado === 'pendente'
             ? 'Gravando…'
             : estado === 'salvo'
-              ? 'Gravado'
+              ? 'Rascunho gravado'
               : estado === 'erro'
                 ? 'Falha ao gravar'
                 : ''}
@@ -373,11 +407,13 @@ function Editor({
             Disponível para os montadores
             <span className="block text-sm text-abb-gray">
               Desmarcado, o checklist some do aparelho dos montadores sem ser
-              apagado daqui.
+              apagado daqui. Vale na hora, sem publicar.
             </span>
           </span>
         </label>
       </div>
+
+      <PublicacaoDoChecklist revisoes={revisoes} pendente={pendente} onPublicar={publicar} />
 
       <input
         ref={entradaImagem}

@@ -205,6 +205,13 @@ export async function novoMontador(url: string, admin: Cliente, email: string, n
   return c;
 }
 
+/** Publica o rascunho do checklist: só então os montadores o recebem. */
+export async function publicarChecklist(admin: Cliente, id: string, motivo = 'Publicado pelo teste'): Promise<string> {
+  const { versao } = await admin.ok('GET', `/api/admin/formularios/${id}`);
+  const r = await admin.ok('POST', `/api/admin/formularios/${id}/publicacao`, { motivo, versaoBase: versao });
+  return r.revisao as string;
+}
+
 export interface PainelDeTeste {
   id: number;
   slug: string;

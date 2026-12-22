@@ -19,7 +19,7 @@ import {
   type ItemNaoConforme,
 } from './esquemas.js';
 import { emailsDosResponsaveis, exigirPainelDoAdmin, noEscopo, paineisDoAdmin } from './escopo.js';
-import { obterDefinicao, painelDoFormulario } from './formularios.js';
+import { obterDefinicao, obterDefinicaoDaRevisao, painelDoFormulario } from './formularios.js';
 import { existeMidia, gravarMidia, hashDe, hashEtamanhoDaMidia, uidValido } from './midias.js';
 import { lerPagina } from './paginacao.js';
 import {
@@ -211,6 +211,15 @@ async function faltandoDo(id: number, eu: Usuario): Promise<string[]> {
   return faltando;
 }
 
+/** A revisão do checklist com que o PDF do envio foi gerado. */
+function revisaoNoEnvio(documento: DocumentoProjeto, formId: string): string | undefined {
+  // O aplicativo antigo manda só a revisão de cada preenchimento.
+  return documento.revisoes?.[formId] ?? documento.preenchimentos.find((p) => p.formId === formId)?.formRevisao;
+}
+
+const definicaoDoEnvio = (documento: DocumentoProjeto, formId: string) =>
+  obterDefinicaoDaRevisao(formId, revisaoNoEnvio(documento, formId));
+
 /** Nome e texto da etapa marcada, a partir do retrato e do checklist. */
 async function completarItens(
   documento: DocumentoProjeto,
@@ -233,7 +242,7 @@ async function completarItens(
     if (vistos.has(chave)) throw new ErroHttp(400, 'A mesma etapa foi marcada duas vezes.');
     vistos.add(chave);
 
-    if (!definicoes.has(item.formId)) definicoes.set(item.formId, await obterDefinicao(item.formId));
+    if (!definicoes.has(item.formId)) definicoes.set(item.formId, await definicaoDoEnvio(documento, item.formId));
     const definicao = definicoes.get(item.formId) ?? null;
     let codigo = 'Dados do painel';
     let descricao = 'Dados do painel (cabeçalho do checklist)';
@@ -296,7 +305,7 @@ async function emitirCertificado(l: Linha, documento: DocumentoProjeto, eu: Usua
   if (!modelo) {
     throw new ErroHttp(
       409,
-      'O checklist não tem mais o modelo do certificado. Envie o modelo ao editar o checklist e aprove de novo.',
+      'O checklist não tem mais o modelo do certificado. Envie o modelo ao editar o checklist, publique a revisão e aprove de novo.',
       'sem-modelo-certificado',
     );
   }
@@ -470,8 +479,9 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
       const preenchimento = e.documento.preenchimentos.find(
         (p) => p.tagUid.toLowerCase() === tagUid && p.formId === formId,
       );
+      // Completo na revisão que o montador tinha: uma etapa publicada depois não o barra.
       const progresso = calcularProgresso(
-        definicao,
+        (await definicaoDoEnvio(e.documento, formId)) ?? definicao,
         (preenchimento?.respostas ?? {}) as MapaRespostas,
         contarMidias(e.documento.midias.filter((m) => m.tagUid.toLowerCase() === tagUid && m.formId === formId)),
       );
@@ -758,7 +768,13 @@ export const rotasVerificacoes: Record<string, Manipulador> = {
       certificadoEmitido: emitido
         ? { ...emitido, tamanho: Number(emitido.tamanho), anexadoEm: Number(emitido.anexadoEm) }
         : null,
-      definicoes: Object.fromEntries(await Promise.all([...formIds].map(async (id) => [id, await obterDefinicao(id)] as const))),
+      definicoes: Object.fromEntries(
+        await Promise.all([...formIds].map(async (id) => [id, await definicaoDoEnvio(documento, id)] as const)),
+      ),
+      /** Revisão em uso hoje: a tela avisa quando o envio é de uma anterior. */
+      revisoesAtuais: Object.fromEntries(
+        await Promise.all([...formIds].map(async (id) => [id, (await obterDefinicao(id))?.revisao ?? null] as const)),
+      ),
       midias: await midiasDo(l.id),
       versoes: versoes.map(resumo),
       pdf: pdf

@@ -77,7 +77,7 @@ export function AnaliseVerificacao({
   }
   if (!detalhe) return <Carregando mensagem="Abrindo o envio…" />;
 
-  const { verificacao: v, definicoes, midias, versoes, pdf } = detalhe;
+  const { verificacao: v, definicoes, revisoesAtuais, midias, versoes, pdf } = detalhe;
   const ehCertificado = v.categoria === 'certificado';
   const emitido = detalhe.certificadoEmitido ?? null;
   const decidivel = v.estado === 'aguardando';
@@ -220,6 +220,10 @@ export function AnaliseVerificacao({
           const campos = definicao
             ? definicao.cabecalho.map((c) => ({ id: c.id, rotulo: c.rotulo, valor: cab[c.id] ?? '' }))
             : Object.entries(cab).map(([k, valor]) => ({ id: k, rotulo: k, valor }));
+          const emUso = revisoesAtuais[formId];
+          const revisao = definicao
+            ? ` · ${definicao.revisao}${emUso && emUso !== definicao.revisao ? ` (em uso hoje: ${emUso})` : ''}`
+            : '';
           const prefixo = `${tag.uid.toLowerCase()}|${formId}|`;
           const doPrefixo = (mapa: Record<string, string>) =>
             Object.fromEntries(
@@ -231,7 +235,7 @@ export function AnaliseVerificacao({
             <RevisaoChecklist
               key={`${tag.uid}|${formId}`}
               definicao={definicao}
-              titulo={`TAG ${tag.nome} — ${definicao?.nome ?? formId}`}
+              titulo={`TAG ${tag.nome} — ${definicao?.nome ?? formId}${revisao}`}
               rotuloCabecalho="Dados do painel"
               cabecalho={campos}
               respostas={preenchimento?.respostas ?? {}}

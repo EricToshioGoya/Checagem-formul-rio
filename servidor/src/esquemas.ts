@@ -149,6 +149,13 @@ export const formularioSchema = z.object({
   edicaoUid: uidSchema.optional(),
 });
 
+/** Publicação do rascunho como nova revisão. */
+export const publicacaoSchema = z.object({
+  motivo: linha(3, 300, 'Informe o motivo da revisão.', 'Motivo longo demais (máximo 300 caracteres).'),
+  versaoBase: z.number().int().min(1),
+  edicaoUid: uidSchema.optional(),
+});
+
 export const decisaoSchema = z.object({
   aprovar: z.boolean(),
 });
@@ -227,6 +234,8 @@ export const documentoProjetoSchema = z.object({
     criadoEm: z.number(),
     atualizadoEm: z.number(),
   }),
+  /** No envio para aprovação: revisão de cada checklist com que o PDF foi gerado. */
+  revisoes: z.record(textoCurto, textoCurto).optional(),
   tags: z
     .array(
       z.object({
