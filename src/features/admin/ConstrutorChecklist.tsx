@@ -62,8 +62,9 @@ const campoSelect =
  *
  * É aqui que o checklist ganha forma: as seções (S1, S2…), as verificações de
  * cada uma (S1.1, S1.2…) e, para cada verificação, o que o montador terá de
- * entregar — check, foto e vídeo, em qualquer combinação. O que se grava vai
- * para o servidor e vale para todos os montadores aprovados naquele painel.
+ * entregar — check, foto e vídeo, em qualquer combinação, ou um valor, um texto
+ * ou uma escolha. O que se grava vai para o servidor e vale para todos os
+ * montadores aprovados naquele painel.
  *
  * Remover uma verificação não renumera as vizinhas: apagar a S1.5 deixa a S1.6
  * onde está, e a próxima criada é a S1.8 se a maior for a S1.7. Os ids saem
