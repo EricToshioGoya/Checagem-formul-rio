@@ -2,6 +2,7 @@ import './ambiente.js';
 import { promoverAdmin } from './admin.js';
 import { banco } from './banco.js';
 import { desativarConta, excluirConta } from './contas.js';
+import { ErroHttp } from './erroHttp.js';
 import { emailSchema } from './esquemas.js';
 import { verificarPublicacao } from './publicacao.js';
 
@@ -36,6 +37,17 @@ async function contaPorEmail(bruto: string | undefined): Promise<{ id: number; p
   return conta;
 }
 
+/** Regra recusada (ex.: único responsável de um painel): mostra o motivo e sai. */
+async function ouSair<T>(acao: Promise<T>): Promise<T> {
+  try {
+    return await acao;
+  } catch (erro) {
+    if (!(erro instanceof ErroHttp)) throw erro;
+    console.error(erro.message);
+    process.exit(1);
+  }
+}
+
 async function listar(): Promise<void> {
   const linhas = (await banco
       .prepare("SELECT nome, email, ativo FROM usuarios WHERE papel = 'admin' ORDER BY nome")
@@ -65,13 +77,13 @@ switch (comando) {
     break;
   case 'desativar': {
     const conta = await contaPorEmail(argumento);
-    await desativarConta(conta.id, null);
+    await ouSair(desativarConta(conta.id, null));
     console.log(`${conta.email} desativada. As sessões abertas caíram.`);
     break;
   }
   case 'excluir': {
     const conta = await contaPorEmail(argumento);
-    const { paineis } = await excluirConta(conta.id, null);
+    const { paineis } = await ouSair(excluirConta(conta.id, null));
     console.log(`${conta.email} excluída.`);
     if (paineis.length) console.log(`Deixou de ser responsável por: ${paineis.join(', ')}.`);
     break;

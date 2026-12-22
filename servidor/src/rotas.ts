@@ -23,6 +23,7 @@ import {
 import type { Signatario } from './paineis.js';
 import { deveNascerAdmin, promoverAdmin, quantosAdmins } from './admin.js';
 import { registrar, ultimasAlteracoes } from './auditoria.js';
+import { erroUnicoResponsavel, exigirPaineisCobertosSem, travarPaineis } from './contas.js';
 import { avisar } from './avisos.js';
 import { violaUnicidade } from './bd.js';
 import { dataHoraLocal, PASTA_APP } from './configuracao.js';
@@ -37,6 +38,7 @@ import {
   formularioNovoSchema,
   formularioSchema,
   liberarAcessoSchema,
+  paineisDoAdminSchema,
   painelSchema,
   pedidoAdminSchema,
   prazoAcessoSchema,
@@ -293,13 +295,7 @@ async function mapaResponsaveis(): Promise<Map<number, string[]>> {
  * conta que não tem o papel (ou que ainda não existe).
  */
 async function exigirResponsaveisAdmin(emails: readonly string[]): Promise<void> {
-  const admins = new Set(
-    (
-      (await banco.prepare("SELECT email FROM usuarios WHERE papel = 'admin' AND ativo = 1").all()) as Array<{
-        email: string;
-      }>
-    ).map((a) => a.email),
-  );
+  const admins = new Set(await emailsDosAdmins());
   const invalidos = emails.filter((e) => !admins.has(e));
   if (invalidos.length) {
     throw new ErroHttp(
@@ -702,7 +698,7 @@ export const rotas: Record<string, Manipulador> = {
 
   // ------------------------------------------- admin › administradores
 
-  /** Quem é administrador, quem pediu para ser, e as últimas decisões. */
+  /** Quem é administrador e de quais painéis, e quem pediu para ser. */
   'GET /api/admin/administradores': async (ctx) => {
     exigirAdmin(ctx);
 
@@ -730,11 +726,25 @@ export const rotas: Record<string, Manipulador> = {
           )
           .all()) as Array<Record<string, unknown>>;
 
+    const paineis = (await banco.prepare('SELECT id, nome FROM paineis ORDER BY ordem, id').all()) as Array<{
+      id: number;
+      nome: string;
+    }>;
+    const responsaveis = await mapaResponsaveis();
+    const ativos = new Set(await emailsDosAdmins());
+
     return {
+      // Responsáveis que valem: só administradores ativos.
+      paineis: paineis.map((p) => ({
+        id: Number(p.id),
+        nome: p.nome,
+        responsaveis: (responsaveis.get(Number(p.id)) ?? []).filter((e) => ativos.has(e)),
+      })),
       administradores: administradores.map((a) => ({
         id: Number(a.id),
         nome: String(a.nome),
         email: String(a.email),
+        painelIds: paineis.map((p) => Number(p.id)).filter((id) => responsaveis.get(id)?.includes(String(a.email))),
         // Sem aprovação registrada é o administrador inicial.
         aprovadoEm: a.aprovadoEm === null ? null : Number(a.aprovadoEm),
         aprovadoPor: (a.aprovadoPor as string | null) ?? null,
@@ -790,6 +800,67 @@ export const rotas: Record<string, Manipulador> = {
   },
 
   /**
+   * Define os painéis de que um administrador é responsável. Vale a lista
+   * inteira: painel fora dela deixa de ser dele, desde que sobre outro
+   * administrador ativo como responsável.
+   */
+  'PUT /api/admin/administradores/:id/paineis': async (ctx) => {
+    const eu = exigirAdmin(ctx);
+    const r = paineisDoAdminSchema.safeParse(ctx.corpo);
+    if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
+    const id = Number(ctx.params.id);
+    const alvo = (await banco.prepare('SELECT nome, email, papel FROM usuarios WHERE id = ?').get(id)) as
+      | { nome: string; email: string; papel: string }
+      | undefined;
+    if (!alvo || alvo.papel !== 'admin') throw new ErroHttp(404, 'Administrador não encontrado.');
+
+    await emTransacao(async () => {
+      await travarPaineis();
+      const paineis = (await banco.prepare('SELECT id, nome FROM paineis ORDER BY ordem, id').all()) as Array<{
+        id: number;
+        nome: string;
+      }>;
+      const pedidos = new Set(r.data.painelIds);
+      const existentes = new Set(paineis.map((p) => Number(p.id)));
+      if ([...pedidos].some((p) => !existentes.has(p))) throw new ErroHttp(404, 'Painel não encontrado.');
+
+      const responsaveis = await mapaResponsaveis();
+      const ehDele = (p: { id: number }) => responsaveis.get(Number(p.id))?.includes(alvo.email) ?? false;
+      const entraram = paineis.filter((p) => pedidos.has(Number(p.id)) && !ehDele(p));
+      const sairam = paineis.filter((p) => !pedidos.has(Number(p.id)) && ehDele(p));
+      if (!entraram.length && !sairam.length) return;
+
+      if (entraram.length) await exigirResponsaveisAdmin([alvo.email]);
+      const ativos = new Set(await emailsDosAdmins());
+      const descobertos = sairam.filter(
+        (p) => !responsaveis.get(Number(p.id))!.some((e) => e !== alvo.email && ativos.has(e)),
+      );
+      if (descobertos.length) throw erroUnicoResponsavel(descobertos.map((p) => p.nome));
+
+      const inserir = banco.prepare('INSERT OR IGNORE INTO painel_responsaveis (painelId, email) VALUES (?, ?)');
+      for (const p of entraram) await inserir.run(p.id, alvo.email);
+      const retirar = banco.prepare('DELETE FROM painel_responsaveis WHERE painelId = ? AND email = ?');
+      for (const p of sairam) await retirar.run(p.id, alvo.email);
+
+      const nomes = (lista: Array<{ nome: string }>) => lista.map((p) => p.nome).join(', ');
+      await registrar({
+        autor: eu,
+        acao: 'alterou os painéis do administrador',
+        alvoTipo: 'administrador',
+        alvoId: id,
+        alvo: `${alvo.nome} (${alvo.email})`,
+        detalhe: [
+          entraram.length ? `passa a ser responsável por: ${nomes(entraram)}` : '',
+          sairam.length ? `deixa de ser responsável por: ${nomes(sairam)}` : '',
+        ]
+          .filter(Boolean)
+          .join('; '),
+      });
+    });
+    return { ok: true };
+  },
+
+  /**
    * Tira o papel de administrador. A conta continua valendo para montagem;
    * as sessões de administrador dela caem na hora. Ninguém tira o próprio
    * papel — assim sempre sobra pelo menos um administrador.
@@ -800,13 +871,14 @@ export const rotas: Record<string, Manipulador> = {
     if (id === eu.id) {
       throw new ErroHttp(400, 'Você não pode tirar o seu próprio papel. Peça a outro administrador.');
     }
-    const alvo = (await banco.prepare('SELECT papel FROM usuarios WHERE id = ?').get(id)) as
-      | { papel: string }
+    const alvo = (await banco.prepare('SELECT email, papel, ativo FROM usuarios WHERE id = ?').get(id)) as
+      | Pick<Usuario, 'email' | 'papel' | 'ativo'>
       | undefined;
     if (!alvo || alvo.papel !== 'admin') throw new ErroHttp(404, 'Administrador não encontrado.');
 
     const agora = Date.now();
     await emTransacao(async () => {
+            await exigirPaineisCobertosSem(alvo);
             await banco.prepare("UPDATE usuarios SET papel = 'montador' WHERE id = ?").run(id);
             await banco
                       .prepare(
@@ -946,6 +1018,7 @@ export const rotas: Record<string, Manipulador> = {
     // O `slug` não muda ao renomear: ele amarra o painel aos formulários do
     // catálogo e aos projetos já gravados nos aparelhos.
     await emTransacao(async () => {
+            await travarPaineis();
             await banco
                       .prepare(
                         'UPDATE paineis SET nome = ?, descricao = ?, certificado = ?, signatario = ? WHERE id = ?',

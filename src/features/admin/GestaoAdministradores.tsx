@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, type AdministradorApi, type PedidoAdminApi } from '../../core/api/cliente';
+import { api, type AdministradorApi, type PainelResponsaveisApi, type PedidoAdminApi } from '../../core/api/cliente';
 import { useSessao } from '../../core/api/SessaoContexto';
 import { Avatar } from '../../shared/componentes/Avatar';
 import { AvisoFlutuante } from '../../shared/componentes/AvisoFlutuante';
@@ -8,12 +8,14 @@ import { Confirmacao } from '../../shared/componentes/Confirmacao';
 import { Carregando, Erro } from '../../shared/componentes/Estado';
 import { IconeChave } from '../../shared/componentes/Icones';
 import { dataBr, duracaoCurta } from '../../shared/utils/texto';
+import { ModalPaineisAdmin } from './ModalPaineisAdmin';
 import { sessaoAdminAcabou } from './sessaoAdmin';
 
 const RELEITURA_MS = 30_000;
 
 interface Dados {
   administradores: AdministradorApi[];
+  paineis: PainelResponsaveisApi[];
   pedidos: PedidoAdminApi[];
 }
 
@@ -38,6 +40,7 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
   const [ocupado, setOcupado] = useState<number | null>(null);
   const [paraAprovar, setParaAprovar] = useState<PedidoAdminApi | null>(null);
   const [paraRemover, setParaRemover] = useState<AdministradorApi | null>(null);
+  const [editandoPaineis, setEditandoPaineis] = useState<AdministradorApi | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const temporizador = useRef<number | undefined>(undefined);
 
@@ -103,6 +106,13 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
     );
   };
 
+  const paineisGravados = (admin: AdministradorApi) => {
+    setEditandoPaineis(null);
+    void carregar();
+    avisar(`Painéis de ${admin.nome.split(' ')[0]} atualizados.`);
+  };
+
+  const fecharPaineis = useCallback(() => setEditandoPaineis(null), []);
   const cancelarAprovar = useCallback(() => setParaAprovar(null), []);
   const cancelarRemover = useCallback(() => setParaRemover(null), []);
 
@@ -115,7 +125,8 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
       <div>
         <h2 className="text-xl font-bold">Administradores</h2>
         <p className="text-base text-abb-gray">
-          Quem pode liberar acessos, cadastrar painéis e aprovar novos administradores.
+          Quem pode liberar acessos, cadastrar painéis e aprovar novos administradores, e por
+          quais painéis cada um é responsável.
         </p>
       </div>
 
@@ -187,9 +198,10 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
             <ul className="divide-y divide-abb-line/70 overflow-hidden rounded-xl border border-abb-line bg-white shadow-sm">
               {dados.administradores.map((a) => {
                 const souEu = a.id === usuario?.id;
+                const dele = dados.paineis.filter((p) => a.painelIds.includes(p.id));
                 return (
                   <li key={a.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div className="flex min-w-0 flex-1 basis-full items-center gap-3 sm:basis-0">
                       <Avatar nome={a.nome} chave={a.email} pequeno />
                       <div className="min-w-0">
                         <p className="flex items-center gap-2 truncate text-sm font-semibold">
@@ -211,6 +223,14 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
                           ? `Aprovado por ${a.aprovadoPor} em ${dataBr(a.aprovadoEm)}`
                           : `Promovido no servidor em ${dataBr(a.aprovadoEm)}`}
                     </p>
+                    <Botao
+                      tamanho="compacto"
+                      disabled={ocupado === a.id || dados.paineis.length === 0}
+                      aria-label={`Editar painéis de ${a.nome}`}
+                      onClick={() => setEditandoPaineis(a)}
+                    >
+                      Editar painéis
+                    </Botao>
                     {souEu ? null : (
                       <Botao
                         tamanho="compacto"
@@ -221,6 +241,18 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
                         Remover
                       </Botao>
                     )}
+                    <div className="flex w-full flex-wrap items-center gap-1.5 text-xs">
+                      <span className="text-abb-gray">Responsável por:</span>
+                      {dele.length === 0 ? (
+                        <span className="font-semibold text-abb-gray">nenhum painel</span>
+                      ) : (
+                        dele.map((p) => (
+                          <span key={p.id} className="rounded-full bg-neutral-100 px-2 py-0.5 font-semibold">
+                            {p.nome}
+                          </span>
+                        ))
+                      )}
+                    </div>
                   </li>
                 );
               })}
@@ -268,6 +300,18 @@ export function GestaoAdministradores({ onSessaoVencida, onAlterado, onAbrirHist
         onConfirmar={() => paraRemover && remover(paraRemover)}
         onCancelar={cancelarRemover}
       />
+
+      {editandoPaineis && dados ? (
+        <ModalPaineisAdmin
+          key={editandoPaineis.id}
+          admin={editandoPaineis}
+          paineis={dados.paineis}
+          administradores={dados.administradores}
+          onGravado={() => paineisGravados(editandoPaineis)}
+          onFechar={fecharPaineis}
+          onSessaoVencida={onSessaoVencida}
+        />
+      ) : null}
 
       <AvisoFlutuante texto={aviso} />
     </div>
