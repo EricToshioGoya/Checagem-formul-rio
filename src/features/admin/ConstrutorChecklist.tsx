@@ -32,6 +32,7 @@ import { CampoTexto } from '../../shared/componentes/Campos';
 import { Confirmacao } from '../../shared/componentes/Confirmacao';
 import { Aviso, Carregando, Erro, Vazio } from '../../shared/componentes/Estado';
 import { IconeVoltar } from '../../shared/componentes/Icones';
+import { CampoLinhas } from './CampoLinhas';
 import { EditorOpcoes } from './EditorOpcoes';
 import { CertificadoDoChecklist } from './CertificadoDoChecklist';
 
@@ -623,27 +624,22 @@ export function ConstrutorChecklist({
                       </Aviso>
                     ) : null}
 
-                    <CampoTexto
+                    <CampoLinhas
+                      key={`detalhes-${etapa.id}`}
                       rotulo="Detalhes (um por linha)"
-                      multilinha
-                      valor={(etapa.detalhes ?? []).join('\n')}
-                      onChange={(v) =>
-                        alterarEtapa(secao.id, etapa.id, {
-                          detalhes: v.split('\n').map((l) => l.trim()).filter(Boolean),
-                        })
-                      }
+                      linhas={etapa.detalhes ?? []}
+                      onChange={(detalhes) => alterarEtapa(secao.id, etapa.id, { detalhes })}
                     />
 
-                    <CampoTexto
+                    <CampoLinhas
+                      key={`ajuda-${etapa.id}`}
                       rotulo="Descrição completa da ajuda (?) — um parágrafo por linha"
-                      multilinha
-                      valor={(etapa.descricaoCompleta ?? []).join('\n')}
-                      onChange={(v) => {
-                        const paragrafos = v.split('\n').map((l) => l.trim()).filter(Boolean);
+                      linhas={etapa.descricaoCompleta ?? []}
+                      onChange={(paragrafos) =>
                         alterarEtapa(secao.id, etapa.id, {
                           descricaoCompleta: paragrafos.length ? paragrafos : undefined,
-                        });
-                      }}
+                        })
+                      }
                     />
 
                     <div className="space-y-2">
