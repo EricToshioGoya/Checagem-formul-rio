@@ -7,6 +7,7 @@ import {
   novoUid,
   painelPorSlug,
   pdfFalso,
+  publicarChecklist,
   sha256,
   subirServidor,
   type Ambiente,
@@ -185,6 +186,8 @@ describe('checklist que contém certificado', () => {
       versaoBase: 1,
       definicao: definicao(semModelo, 'Sem modelo ainda', { emiteCertificado: true }),
     });
+    await publicarChecklist(admin, formId);
+    await publicarChecklist(admin, semModelo);
     const { formularios } = await montador.ok('GET', `/api/paineis/${painel.id}/formularios`);
     const meu = (formularios as Array<{ id: string; emiteCertificado: boolean; temModeloCertificado: boolean }>).find(
       (f) => f.id === formId,
@@ -328,6 +331,7 @@ describe('checklist que contém certificado', () => {
         modeloCertificado: { uid: modeloUid, nomeArquivo: 'Modelo ABB.pdf', paginas: 2 },
       }),
     });
+    await publicarChecklist(admin, id);
     const envio = novoUid();
     await montador.ok('POST', '/api/verificacoes', corpo(envio, await enviarPdf(montador, painel.slug), true, id, novoUid()));
     const fim = await montador.ok('POST', `/api/verificacoes/${envio}/concluir`, {});

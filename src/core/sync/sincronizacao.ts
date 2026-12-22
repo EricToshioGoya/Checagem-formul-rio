@@ -30,6 +30,8 @@ export interface DocumentoProjeto {
     criadoEm: number;
     atualizadoEm: number;
   };
+  /** Só no envio para aprovação: revisão de cada checklist com que o PDF foi gerado. */
+  revisoes?: Record<string, string>;
   /** `formIds` ausente: TAG que segue com todos os checklists do painel. */
   tags: Array<{ uid: string; nome: string; ordem: number; formIds?: string[] }>;
   preenchimentos: Array<{

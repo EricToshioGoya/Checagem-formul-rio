@@ -230,6 +230,10 @@ export const entradaCatalogoSchema = z.object({
   /** Etapas ativas; zero significa checklist ainda em construção. */
   etapas: z.number().optional().default(0),
   atualizadoEm: z.number().optional().default(0),
+  /** Revisão em uso pelos montadores; nula enquanto não houver publicação. Só na administração. */
+  revisao: z.string().nullish(),
+  /** O construtor tem alterações que os montadores ainda não recebem. Só na administração. */
+  pendente: z.boolean().optional(),
 });
 
 export type Condicao = z.output<typeof condicaoSchema>;

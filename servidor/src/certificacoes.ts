@@ -14,7 +14,7 @@ import {
   type ItemNaoConforme,
 } from './esquemas.js';
 import { emailsDosResponsaveis, exigirPainelDoAdmin, noEscopo, paineisDoAdmin } from './escopo.js';
-import { obterDefinicao, painelDoFormulario } from './formularios.js';
+import { obterDefinicao, obterDefinicaoDaRevisao, painelDoFormulario } from './formularios.js';
 import { existeMidia, gravarMidia, hashEtamanhoDaMidia, moverParaLixeira, uidValido } from './midias.js';
 import {
   ErroHttp,
@@ -232,9 +232,13 @@ function acrescentar(l: Linha, evento: Evento): string {
   return JSON.stringify([...historicoDe(l), evento]);
 }
 
+/** O checklist na revisão em que a solicitação foi preenchida. */
+const definicaoDa = (l: Linha) =>
+  obterDefinicaoDaRevisao(l.formId, (JSON.parse(l.preenchimento) as { formRevisao?: string }).formRevisao);
+
 /** Valida as etapas marcadas na devolução e completa código e texto de cada uma. */
 async function completarItens(l: Linha, itens: ItemNaoConforme[]): Promise<ItemDevolucao[]> {
-  const definicao = await obterDefinicao(l.formId);
+  const definicao = await definicaoDa(l);
   const dados = JSON.parse(l.dados) as Record<string, string>;
   const vistos = new Set<string>();
   return itens.map((item) => {
@@ -594,7 +598,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
 
     return {
       itens: await Promise.all(linhas.map(async (l) => {
-        const definicao = await obterDefinicao(l.formId);
+        const definicao = await definicaoDa(l);
         const preenchimento = JSON.parse(l.preenchimento) as { respostas: MapaRespostas };
         const midias = JSON.parse(l.midias) as MidiaCitada[];
         const fotos = contarMidias(midias);
@@ -649,7 +653,7 @@ export const rotasCertificacoes: Record<string, Manipulador> = {
         preenchimento: JSON.parse(l.preenchimento) as unknown,
         midias,
       },
-      definicao: await obterDefinicao(l.formId),
+      definicao: await definicaoDa(l),
     };
   },
 

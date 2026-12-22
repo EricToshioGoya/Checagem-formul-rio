@@ -24,8 +24,9 @@ export function useSalvamentoAutomatico<T>(
   const gravarRef = useRef(gravar);
   gravarRef.current = gravar;
 
-  const executar = useCallback(async () => {
-    if (pendente.current === null) return;
+  /** Devolve se tudo o que havia para gravar está gravado. */
+  const executar = useCallback(async (): Promise<boolean> => {
+    if (pendente.current === null) return true;
     const valor = pendente.current;
     setEstado('salvando');
     try {
@@ -40,6 +41,7 @@ export function useSalvamentoAutomatico<T>(
       console.error('Falha ao salvar', erro);
       setEstado('erro');
     }
+    return pendente.current === null;
   }, []);
 
   const agendar = useCallback(
@@ -58,7 +60,7 @@ export function useSalvamentoAutomatico<T>(
   /** Grava imediatamente o que estiver pendente (saída de tela, geração de PDF). */
   const descarregar = useCallback(async () => {
     if (temporizador.current) clearTimeout(temporizador.current);
-    await executar();
+    return executar();
   }, [executar]);
 
   // A tela pode sair de vista sem passar pelo botão de voltar: recarregar,

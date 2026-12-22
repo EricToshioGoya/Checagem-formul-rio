@@ -186,7 +186,8 @@ async function formularioDoDossie(
     respostas,
     midiasPorEtapa,
     atualizadoEm: preenchimento?.atualizadoEm,
-    formRevisao: preenchimento?.formRevisao ?? definicao.revisao,
+    // A do checklist impresso, e não a da última vez que a tela foi aberta.
+    formRevisao: definicao.revisao,
     operador,
     progresso: calcularProgresso(definicao, respostas, contagem),
     pendentes: idsPendentes(definicao, respostas, contagem),

@@ -134,6 +134,12 @@ async function criarChecklistPelaApi(painelSlug, nome) {
         body: JSON.stringify({ nome, ativo: true, definicao, versaoBase: 1 }),
       });
       if (!r.ok) throw new Error(`gravar checklist: ${await r.text()}`);
+      r = await fetch(`/api/admin/formularios/${formulario.id}/publicacao`, {
+        method: 'POST',
+        headers: h,
+        body: JSON.stringify({ motivo: 'Emissão inicial', versaoBase: (await r.json()).versao }),
+      });
+      if (!r.ok) throw new Error(`publicar checklist: ${await r.text()}`);
       return formulario.id;
     },
     { painelSlug, nome },
@@ -176,7 +182,11 @@ try {
     buffer: Buffer.from(await modelo.save()),
   });
   await p.getByText('Modelo: modelo-fumaca.pdf').waitFor(ESPERA);
-  await p.getByText('Gravado', { exact: true }).waitFor(ESPERA);
+  await p.getByText('Rascunho gravado', { exact: true }).waitFor(ESPERA);
+  await p.getByRole('button', { name: 'Publicar revisão' }).click();
+  await p.getByLabel('Motivo da revisão').fill('Passa a emitir certificado');
+  await p.getByRole('dialog').getByRole('button', { name: 'Publicar', exact: true }).click();
+  await p.getByText('Revisão em uso pelos montadores: rev01').waitFor(ESPERA);
   checa('o construtor aceita "Contém certificado? Sim" com o modelo em PDF', true);
   await sair();
   await entrarComoMontador();
@@ -212,6 +222,13 @@ try {
     await tag1.getByLabel(rotulo).fill(valor);
   }
   await tag1.getByLabel('Norma atendida').selectOption({ index: 1 });
+  // Os demais dados do painel também são exigidos: qualquer valor serve.
+  for (const campo of await tag1.locator('input:not([type="checkbox"]):not([type="radio"])').all()) {
+    if (!(await campo.inputValue())) await campo.fill((await campo.getAttribute('type')) === 'date' ? '2026-10-19' : '1');
+  }
+  for (const campo of await tag1.locator('select').all()) {
+    if (!(await campo.inputValue())) await campo.selectOption({ index: 1 });
+  }
   await p.getByRole('button', { name: 'Criar projeto' }).click();
   await p.waitForURL(/#\/projetos\/\d+$/);
   const urlProjeto = p.url();

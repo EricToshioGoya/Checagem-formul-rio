@@ -130,6 +130,21 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE TRIGGER formularios_guardar_id AFTER DELETE ON formularios
   FOR EACH ROW EXECUTE FUNCTION guardar_formulario_excluido();
 
+-- Revisões publicadas. \`formularios.definicao\` é o rascunho do construtor; o
+-- montador recebe a revisão \`revisaoAtual\` (nula: nunca publicado). O registro
+-- não cai com o checklist: um envio antigo ainda precisa da revisão dele.
+ALTER TABLE formularios ADD COLUMN IF NOT EXISTS revisaoAtual BIGINT;
+CREATE TABLE IF NOT EXISTS formularios_revisoes (
+  formId       TEXT   NOT NULL,
+  numero       BIGINT NOT NULL,
+  revisao      TEXT   NOT NULL,
+  definicao    TEXT   NOT NULL,
+  motivo       TEXT   NOT NULL,
+  publicadoEm  BIGINT NOT NULL,
+  publicadoPor BIGINT REFERENCES usuarios(id) ON DELETE SET NULL,
+  PRIMARY KEY (formId, numero)
+);
+
 -- Tipos de checklist; o rótulo é único sem distinguir maiúsculas.
 CREATE TABLE IF NOT EXISTS tipos_checklist (
   id       TEXT   PRIMARY KEY,
@@ -430,6 +445,13 @@ CREATE OR REPLACE TRIGGER certificados_anexos_imutavel
   BEFORE UPDATE OF uid, certificacaoUid, numero, nomeArquivo, mime, tamanho, sha256, anexadoEm
   ON certificados_anexos
   FOR EACH ROW EXECUTE FUNCTION abortar('Um certificado anexado não pode ser alterado.');
+
+CREATE OR REPLACE TRIGGER formularios_revisoes_sem_exclusao BEFORE DELETE ON formularios_revisoes
+  FOR EACH ROW EXECUTE FUNCTION abortar('Uma revisão publicada não pode ser apagada.');
+-- Sem publicadoPor: a exclusão da conta de quem publicou o anula (LGPD).
+CREATE OR REPLACE TRIGGER formularios_revisoes_imutavel
+  BEFORE UPDATE OF formId, numero, revisao, definicao, motivo, publicadoEm ON formularios_revisoes
+  FOR EACH ROW EXECUTE FUNCTION abortar('Uma revisão publicada não pode ser alterada.');
 
 CREATE OR REPLACE TRIGGER verificacoes_sem_exclusao BEFORE DELETE ON verificacoes
   FOR EACH ROW EXECUTE FUNCTION abortar('Um envio para aprovação não pode ser apagado.');

@@ -45,7 +45,10 @@ export interface MidiaDoEnvio {
 
 export interface DetalheVerificacaoAdmin {
   verificacao: ResumoVerificacaoAdmin & { documento: DocumentoProjeto };
+  /** Cada checklist na revisão com que o PDF foi gerado. */
   definicoes: Record<string, DefinicaoFormulario | null>;
+  /** Revisão em uso hoje; nula se o checklist foi excluído. */
+  revisoesAtuais: Record<string, string | null>;
   midias: MidiaDoEnvio[];
   versoes: ResumoVerificacaoAdmin[];
   /** Checklist que contém certificado, aprovado: o certificado emitido. */

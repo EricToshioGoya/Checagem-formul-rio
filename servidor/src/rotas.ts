@@ -44,6 +44,7 @@ import {
   pedidoAdminSchema,
   prazoAcessoSchema,
   primeiroErro,
+  publicacaoSchema,
   solicitarSchema,
   tipoChecklistSchema,
   HORAS_MAXIMAS,
@@ -55,9 +56,11 @@ import {
   excluir as excluirFormulario,
   existe as formularioExiste,
   listarEntradasPorPainelId,
-  obterDefinicao,
+  listarPublicados,
   obterParaEdicao,
+  obterRascunho,
   painelDoFormulario,
+  publicar,
   salvarDefinicao,
 } from './formularios.js';
 import {
@@ -352,10 +355,11 @@ export async function listarPaineis(usuarioId: number, email: string): Promise<P
         `SELECT p.id, p.slug, p.nome, p.descricao, p.certificado, p.signatario,
               s.status AS statusSolicitacao, s.expiraEm AS acessoExpiraEm,
               (SELECT COUNT(*) FROM formularios f
-                WHERE f.painelId = p.id AND f.ativo = 1) AS formularios,
+                WHERE f.painelId = p.id AND f.ativo = 1 AND f.revisaoAtual IS NOT NULL) AS formularios,
               (SELECT COUNT(*) FROM formularios f
+                 JOIN formularios_revisoes r ON r.formId = f.id AND r.numero = f.revisaoAtual
                 WHERE f.painelId = p.id AND f.ativo = 1
-                  AND (f.definicao::jsonb ->> 'emiteCertificado') = 'true') AS formulariosCertificado
+                  AND (r.definicao::jsonb ->> 'emiteCertificado') = 'true') AS formulariosCertificado
          FROM paineis p
          LEFT JOIN solicitacoes s ON s.painelId = p.id AND s.usuarioId = ?
         ORDER BY p.ordem, p.id`,
@@ -622,15 +626,7 @@ export const rotas: Record<string, Manipulador> = {
     const painelId = Number(ctx.params.id);
     await exigirAcessoAoPainel(eu, painelId);
 
-    const entradas = (await listarEntradasPorPainelId(painelId)).filter((e) => e.ativo);
-    return {
-      formularios: await Promise.all(
-        entradas.map(async (entrada) => ({
-          ...entrada,
-          definicao: (await obterDefinicao(entrada.id))!,
-        })),
-      ),
-    };
+    return { formularios: await listarPublicados(painelId) };
   },
 
   'POST /api/paineis/:id/solicitacoes': async (ctx) => {
@@ -1489,7 +1485,7 @@ export const rotas: Record<string, Manipulador> = {
     if (!(await formularioExiste(id))) throw new ErroHttp(404, 'Checklist não encontrado.');
     await exigirPainelDoAdmin(eu, await painelDoFormulario(id));
     const enviada = r.data.definicao as { emiteCertificado?: unknown; tipo?: unknown } | null;
-    const anterior = await obterDefinicao(id);
+    const anterior = await obterRascunho(id);
     if (typeof enviada?.tipo === 'string' && enviada.tipo !== anterior?.tipo && !(await obterTipo(enviada.tipo))) {
       throw new ErroHttp(400, 'Tipo de checklist não cadastrado.');
     }
@@ -1544,9 +1540,38 @@ export const rotas: Record<string, Manipulador> = {
     return { formulario, versao };
   },
 
+  /** Publica o rascunho: os montadores passam a receber a nova revisão. */
+  'POST /api/admin/formularios/:id/publicacao': async (ctx) => {
+    const eu = exigirAdmin(ctx);
+    const r = publicacaoSchema.safeParse(ctx.corpo);
+    if (!r.success) throw new ErroHttp(400, primeiroErro(r.error));
+    const id = ctx.params.id;
+    if (!(await formularioExiste(id))) throw new ErroHttp(404, 'Checklist não encontrado.');
+    await exigirPainelDoAdmin(eu, await painelDoFormulario(id));
+    try {
+      return await emTransacao(async () => {
+        const { formulario, ...publicada } = await publicar(id, { ...r.data, autorId: eu.id });
+        await registrar({
+          autor: eu,
+          acao: `publicou a revisão ${publicada.revisao} do checklist`,
+          alvoTipo: 'checklist',
+          alvoId: id,
+          alvo: formulario.nome,
+          detalhe: r.data.motivo,
+        });
+        return publicada;
+      });
+    } catch (erro) {
+      if (erro instanceof EdicaoDesatualizada) {
+        throw new ErroHttp(409, await quemAlterouAntes(eu, id), 'versao-desatualizada');
+      }
+      throw erro;
+    }
+  },
+
   'DELETE /api/admin/formularios/:id': async (ctx) => {
     const eu = exigirAdmin(ctx);
-    const nome = (await obterDefinicao(ctx.params.id))?.nome ?? ctx.params.id;
+    const nome = (await obterRascunho(ctx.params.id))?.nome ?? ctx.params.id;
     // Checklist inexistente dá nulo aqui, e a exclusão responde 404.
     await exigirPainelDoAdmin(eu, await painelDoFormulario(ctx.params.id));
     // O que os montadores já preencheram vive no aparelho deles, referenciado

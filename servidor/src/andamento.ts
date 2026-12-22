@@ -8,7 +8,7 @@ import {
 import { codigoDe, type DefinicaoFormulario } from '../../compartilhado/formulario.js';
 import { infoDoTipo } from '../../compartilhado/tiposChecklist.js';
 import type { DocumentoProjeto } from './esquemas.js';
-import { listarEntradasPorPainelId, obterDefinicao } from './formularios.js';
+import { listarPublicados, obterDefinicaoDaRevisao } from './formularios.js';
 
 /**
  * Andamento de um projeto sincronizado, etapa por etapa. Usa a mesma regra do
@@ -59,17 +59,23 @@ function somar(partes: readonly Contagem[]): Contagem {
   };
 }
 
-async function definicoesAtivas(painelId: number): Promise<DefinicaoFormulario[]> {
-  const ativas = (await listarEntradasPorPainelId(painelId)).filter((f) => f.ativo);
-  const definicoes = await Promise.all(ativas.map((f) => obterDefinicao(f.id)));
-  return definicoes.filter((d): d is DefinicaoFormulario => d !== null);
+/** Checklists em uso no painel; num envio, cada um na revisão com que o PDF saiu. */
+async function definicoesAtivas(painelId: number, revisoes: Record<string, string> = {}): Promise<DefinicaoFormulario[]> {
+  const publicados = await listarPublicados(painelId);
+  return Promise.all(
+    publicados.map(async ({ id, definicao }) =>
+      revisoes[id] && revisoes[id] !== definicao.revisao
+        ? ((await obterDefinicaoDaRevisao(id, revisoes[id])) ?? definicao)
+        : definicao,
+    ),
+  );
 }
 
 export async function detalheDoDocumento(
   painelId: number,
   documento: DocumentoProjeto,
 ): Promise<TagDoAndamento[]> {
-  const definicoes = await definicoesAtivas(painelId);
+  const definicoes = await definicoesAtivas(painelId, documento.revisoes);
   const tags = [...documento.tags].sort((a, b) => a.ordem - b.ordem);
 
   return tags.map((tag) => {

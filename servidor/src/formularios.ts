@@ -6,6 +6,7 @@ import {
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { banco, emTransacao } from './banco.js';
+import { dataHoraLocal } from './configuracao.js';
 import { ErroHttp } from './erroHttp.js';
 import { obterTipo } from './tiposChecklist.js';
 import {
@@ -32,23 +33,30 @@ interface LinhaFormulario {
   painelSlug: string;
   ordem: number;
   ativo: number;
+  /** Rascunho: o que o construtor mostra. */
   definicao: string;
   atualizadoEm: number;
+  /** Revisão em uso pelos montadores; nulos antes da primeira publicação. */
+  publicada: string | null;
+  revisao: string | null;
+  publicadoEm: number | null;
 }
 
 /** Pasta de onde vêm os checklists já existentes na primeira subida. */
 const PASTA_SEMENTE = process.env.FORMS_SEMENTE ?? 'servidor/sementes/forms';
 
-function lerDefinicao(linha: LinhaFormulario): DefinicaoFormulario {
-  return validarDefinicao(JSON.parse(linha.definicao));
+const ler = (json: string): DefinicaoFormulario => validarDefinicao(JSON.parse(json));
+
+/** O rascunho difere do que está publicado; o que nunca foi publicado também. */
+function temPendencia(rascunho: DefinicaoFormulario, publicada: string | null): boolean {
+  return publicada === null || JSON.stringify(rascunho) !== JSON.stringify(ler(publicada));
 }
 
 /**
  * A entrada de lista sai da própria definição, e não de colunas paralelas:
  * assim renomear o formulário no editor não deixa um nome velho na listagem.
  */
-function entradaDe(linha: LinhaFormulario): EntradaCatalogo {
-  const d = lerDefinicao(linha);
+function entradaDe(linha: LinhaFormulario, d: DefinicaoFormulario): EntradaCatalogo {
   return {
     id: linha.id,
     nome: d.nome,
@@ -63,23 +71,39 @@ function entradaDe(linha: LinhaFormulario): EntradaCatalogo {
   };
 }
 
-const SELECT_BASE = `
-  SELECT f.id, f.painelId, f.ordem, f.ativo, f.definicao, f.atualizadoEm, p.slug AS painelSlug
-    FROM formularios f
-    JOIN paineis p ON p.id = f.painelId`;
-
-export async function listarEntradasDoPainel(painelSlug: string): Promise<EntradaCatalogo[]> {
-  const linhas = (await banco
-      .prepare(`${SELECT_BASE} WHERE p.slug = ? ORDER BY f.ordem, f.id`)
-      .all(painelSlug)) as unknown as LinhaFormulario[];
-  return linhas.map(entradaDe);
+/** Entrada da administração: o rascunho, com a revisão em uso. */
+function entradaEmEdicao(linha: LinhaFormulario): EntradaCatalogo {
+  const d = ler(linha.definicao);
+  return { ...entradaDe(linha, d), revisao: linha.revisao, pendente: temPendencia(d, linha.publicada) };
 }
 
+const SELECT_BASE = `
+  SELECT f.id, f.painelId, f.ordem, f.ativo, f.definicao, f.atualizadoEm, p.slug AS painelSlug,
+         r.definicao AS publicada, r.revisao, r.publicadoEm
+    FROM formularios f
+    JOIN paineis p ON p.id = f.painelId
+    LEFT JOIN formularios_revisoes r ON r.formId = f.id AND r.numero = f.revisaoAtual`;
+
+async function linhasDoPainel(painelId: number): Promise<LinhaFormulario[]> {
+  return (await banco
+    .prepare(`${SELECT_BASE} WHERE f.painelId = ? ORDER BY f.ordem, f.id`)
+    .all(painelId)) as unknown as LinhaFormulario[];
+}
+
+/** Checklists do painel como a administração os vê: o rascunho de cada um. */
 export async function listarEntradasPorPainelId(painelId: number): Promise<EntradaCatalogo[]> {
-  const linhas = (await banco
-      .prepare(`${SELECT_BASE} WHERE f.painelId = ? ORDER BY f.ordem, f.id`)
-      .all(painelId)) as unknown as LinhaFormulario[];
-  return linhas.map(entradaDe);
+  return (await linhasDoPainel(painelId)).map(entradaEmEdicao);
+}
+
+/** O que os montadores recebem: checklists disponíveis, na revisão publicada. */
+export async function listarPublicados(
+  painelId: number,
+): Promise<Array<EntradaCatalogo & { definicao: DefinicaoFormulario }>> {
+  return (await linhasDoPainel(painelId)).flatMap((l) => {
+    if (l.ativo !== 1 || l.publicada === null) return [];
+    const definicao = ler(l.publicada);
+    return [{ ...entradaDe(l, definicao), atualizadoEm: Number(l.publicadoEm), definicao }];
+  });
 }
 
 async function linha(id: string): Promise<LinhaFormulario | undefined> {
@@ -88,14 +112,37 @@ async function linha(id: string): Promise<LinhaFormulario | undefined> {
     | undefined;
 }
 
+/** A definição em uso: a da última revisão publicada. */
 export async function obterDefinicao(id: string): Promise<DefinicaoFormulario | null> {
   const l = await linha(id);
-  return l ? lerDefinicao(l) : null;
+  return l?.publicada ? ler(l.publicada) : null;
+}
+
+/** O rascunho, com o que ainda não foi publicado. */
+export async function obterRascunho(id: string): Promise<DefinicaoFormulario | null> {
+  const l = await linha(id);
+  return l ? ler(l.definicao) : null;
+}
+
+/**
+ * A definição com que um documento foi preenchido, mesmo que o checklist tenha
+ * mudado ou sido excluído depois. Revisão ausente ou desconhecida: a em uso.
+ */
+export async function obterDefinicaoDaRevisao(
+  id: string,
+  revisao: string | undefined,
+): Promise<DefinicaoFormulario | null> {
+  const l = revisao
+    ? ((await banco
+        .prepare('SELECT definicao FROM formularios_revisoes WHERE formId = ? AND revisao = ? ORDER BY numero DESC LIMIT 1')
+        .get(id, revisao)) as { definicao: string } | undefined)
+    : undefined;
+  return l ? ler(l.definicao) : obterDefinicao(id);
 }
 
 export async function obterEntrada(id: string): Promise<EntradaCatalogo | null> {
   const l = await linha(id);
-  return l ? entradaDe(l) : null;
+  return l ? entradaEmEdicao(l) : null;
 }
 
 /**
@@ -160,19 +207,50 @@ export interface FormularioEmEdicao {
   ativo: boolean;
   versao: number;
   idsUsados: string[];
+  /** Há alterações que os montadores ainda não recebem. */
+  pendente: boolean;
+  /** Revisões publicadas, da mais nova para a mais antiga. */
+  revisoes: RevisaoPublicada[];
+}
+
+export interface RevisaoPublicada {
+  revisao: string;
+  motivo: string;
+  publicadoEm: number;
+  /** Nulo na revisão inicial e quando a conta foi excluída. */
+  publicadoPor: string | null;
+}
+
+async function listarRevisoes(id: string): Promise<RevisaoPublicada[]> {
+  return (await banco
+    .prepare(
+      `SELECT r.revisao, r.motivo, r.publicadoEm, u.nome AS publicadoPor
+         FROM formularios_revisoes r LEFT JOIN usuarios u ON u.id = r.publicadoPor
+        WHERE r.formId = ? ORDER BY r.numero DESC`,
+    )
+    .all(id)) as RevisaoPublicada[];
 }
 
 export async function obterParaEdicao(id: string): Promise<FormularioEmEdicao | null> {
   const l = (await banco
-    .prepare('SELECT definicao, ativo, versao, idsUsados FROM formularios WHERE id = ?')
-    .get(id)) as { definicao: string; ativo: number; versao: number; idsUsados: string } | undefined;
+    .prepare(
+      `SELECT f.definicao, f.ativo, f.versao, f.idsUsados, r.definicao AS publicada
+         FROM formularios f
+         LEFT JOIN formularios_revisoes r ON r.formId = f.id AND r.numero = f.revisaoAtual
+        WHERE f.id = ?`,
+    )
+    .get(id)) as
+    | { definicao: string; ativo: number; versao: number; idsUsados: string; publicada: string | null }
+    | undefined;
   if (!l) return null;
-  const definicao = validarDefinicao(JSON.parse(l.definicao));
+  const definicao = ler(l.definicao);
   return {
     definicao,
     ativo: l.ativo === 1,
     versao: Number(l.versao),
     idsUsados: [...new Set([...(JSON.parse(l.idsUsados) as string[]), ...idsDaDefinicao(definicao)])],
+    pendente: temPendencia(definicao, l.publicada),
+    revisoes: await listarRevisoes(id),
   };
 }
 
@@ -180,7 +258,8 @@ export async function obterParaEdicao(id: string): Promise<FormularioEmEdicao | 
 export class EdicaoDesatualizada extends Error {}
 
 /**
- * Grava a definição inteira. O `id` da URL manda: um JSON importado com outro
+ * Grava o rascunho inteiro; os montadores só o recebem com `publicar`. O número
+ * e a data da revisão são do servidor. O `id` da URL manda: um JSON importado com outro
  * id é reetiquetado, e não cria um formulário solto nem sobrescreve o vizinho.
  *
  * Só vale sobre a versão que a pessoa abriu. A exceção é a própria janela que
@@ -192,7 +271,7 @@ export async function salvarDefinicao(
   bruta: unknown,
   edicao: { ativo: boolean; versaoBase: number | undefined; edicaoUid?: string },
 ): Promise<{ formulario: EntradaCatalogo; versao: number }> {
-  const definicao = validarDefinicao({ ...(bruta as object), id });
+  const enviada = validarDefinicao({ ...(bruta as object), id });
   return emTransacao(async () => {
     // A trava da linha enfileira duas gravações simultâneas.
     const atual = (await banco
@@ -206,7 +285,9 @@ export async function salvarDefinicao(
       throw new EdicaoDesatualizada();
     }
 
-    const emUso = new Set(idsDaDefinicao(validarDefinicao(JSON.parse(atual.definicao))));
+    const anterior = ler(atual.definicao);
+    const definicao: DefinicaoFormulario = { ...enviada, revisao: anterior.revisao, dataRevisao: anterior.dataRevisao };
+    const emUso = new Set(idsDaDefinicao(anterior));
     const usados = new Set([...(JSON.parse(atual.idsUsados) as string[]), ...emUso]);
     const novos = idsDaDefinicao(definicao);
     const repetido = novos.find((i) => usados.has(i) && !emUso.has(i));
@@ -234,6 +315,80 @@ export async function salvarDefinicao(
         id,
       );
     return { formulario: (await obterEntrada(id))!, versao };
+  });
+}
+
+/** Data de hoje (AAAA-MM-DD) no fuso da operação, e não no do servidor. */
+const hoje = () =>
+  dataHoraLocal(Date.now(), { day: '2-digit', month: '2-digit', year: 'numeric' }).split('/').reverse().join('-');
+
+/**
+ * Publica o rascunho como a próxima revisão: rev00 na primeira vez, depois
+ * rev01, rev02… A partir daqui é ela que os montadores recebem, e a anterior
+ * fica guardada para os documentos que a usaram.
+ */
+export async function publicar(
+  id: string,
+  dados: { motivo: string; versaoBase: number; edicaoUid?: string; autorId: number },
+): Promise<{ formulario: EntradaCatalogo; revisao: string; dataRevisao: string; versao: number; revisoes: RevisaoPublicada[] }> {
+  return emTransacao(async () => {
+    const atual = (await banco
+      .prepare('SELECT definicao, versao, edicaoUid, revisaoAtual FROM formularios WHERE id = ? FOR UPDATE')
+      .get(id)) as { definicao: string; versao: number; edicaoUid: string | null; revisaoAtual: number | null } | undefined;
+    if (!atual) throw new ErroHttp(404, 'Checklist não encontrado.');
+    const mesmaJanela = dados.edicaoUid !== undefined && dados.edicaoUid === atual.edicaoUid;
+    if (dados.versaoBase !== Number(atual.versao) && !mesmaJanela) throw new EdicaoDesatualizada();
+
+    const rascunho = ler(atual.definicao);
+    if (contarEtapasAtivas(rascunho) === 0) {
+      throw new ErroHttp(400, 'O checklist não tem nenhuma verificação ativa para publicar.');
+    }
+    const entrada = (await obterEntrada(id))!;
+    if (!entrada.pendente) throw new ErroHttp(400, 'Não há alterações para publicar.');
+
+    const numero = atual.revisaoAtual === null ? 0 : Number(atual.revisaoAtual) + 1;
+    const revisao = `rev${String(numero).padStart(2, '0')}`;
+    const dataRevisao = hoje();
+    const definicao = JSON.stringify({ ...rascunho, revisao, dataRevisao });
+    const agora = Date.now();
+    const versao = Number(atual.versao) + 1;
+    await banco
+      .prepare(
+        `INSERT INTO formularios_revisoes (formId, numero, revisao, definicao, motivo, publicadoEm, publicadoPor)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(id, numero, revisao, definicao, dados.motivo, agora, dados.autorId);
+    await banco
+      .prepare('UPDATE formularios SET definicao = ?, revisaoAtual = ?, atualizadoEm = ?, versao = ?, edicaoUid = ? WHERE id = ?')
+      .run(definicao, numero, agora, versao, dados.edicaoUid ?? null, id);
+    return { formulario: (await obterEntrada(id))!, revisao, dataRevisao, versao, revisoes: await listarRevisoes(id) };
+  });
+}
+
+const MIGRACAO_REVISOES = 'revisao-inicial-dos-checklists';
+
+/**
+ * Registra, uma vez só, o que cada checklist tem hoje como a revisão em uso:
+ * nada muda para os montadores, e as próximas alterações passam a depender de
+ * publicação.
+ */
+export async function registrarRevisoesIniciais(): Promise<void> {
+  if (await banco.prepare('SELECT 1 FROM migracoes_dados WHERE id = ?').get(MIGRACAO_REVISOES)) return;
+  await emTransacao(async () => {
+    const formularios = (await banco
+      .prepare('SELECT id, definicao, atualizadoEm FROM formularios WHERE revisaoAtual IS NULL')
+      .all()) as Array<{ id: string; definicao: string; atualizadoEm: number }>;
+    for (const f of formularios) {
+      const { revisao } = ler(f.definicao);
+      const numero = Number(/^rev(\d{1,4})$/i.exec(revisao)?.[1] ?? 0);
+      await banco
+        .prepare(
+          'INSERT INTO formularios_revisoes (formId, numero, revisao, definicao, motivo, publicadoEm) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(f.id, numero, revisao, f.definicao, 'Revisão em uso no início do histórico.', f.atualizadoEm);
+      await banco.prepare('UPDATE formularios SET revisaoAtual = ? WHERE id = ?').run(numero, f.id);
+    }
+    await banco.prepare('INSERT INTO migracoes_dados (id, aplicadaEm) VALUES (?, ?)').run(MIGRACAO_REVISOES, Date.now());
   });
 }
 

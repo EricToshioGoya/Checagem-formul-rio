@@ -206,6 +206,15 @@ etapa criada depois recebe o número seguinte (`formularios.idsUsados` e
 pessoa abriu; se outra pessoa gravou nesse meio-tempo, o servidor recusa (409)
 e a tela avisa quem alterou e pede para recarregar.
 
+**Rascunho e revisões.** O construtor grava um rascunho a cada pausa; os
+montadores só recebem o que é publicado. **Publicar revisão** exige um motivo e
+gera a rev00 na primeira vez, depois rev01, rev02… Cada revisão fica guardada
+em `formularios_revisoes`, sem alteração nem exclusão. O envio para aprovação
+leva a revisão com que o PDF foi gerado, e a análise mostra o checklist daquela
+revisão, mesmo que ele tenha mudado ou sido excluído depois. "Disponível para os
+montadores" vale na hora, sem publicar. Na primeira migração, o que cada
+checklist tinha virou a revisão em uso.
+
 Todos nascem com `RESPONSAVEL_PADRAO`, hoje `ericg10456@gmail.com`. **Isso é
 semente, não configuração corrente:** com painéis no banco, o arquivo deixa de
 ser lido, para que uma reinicialização não desfaça o que o administrador
@@ -597,7 +606,7 @@ certificado emitido do modelo, com código único (ex.: 7K3F-9Q2M) ──> monta
   letras e números que se confundem (0/O, 1/I/L), conferido contra todos os
   certificados já registrados. Nunca se repete nem se altera.
 - **Um certificado por checklist da TAG:** gerar o PDF de novo depois da
-  aprovação só guarda o PDF. O certificado sai do modelo atual do checklist;
+  aprovação só guarda o PDF. O certificado sai do modelo publicado do checklist;
   se o checklist for excluído com o pedido aguardando, do modelo vigente
   quando o montador o terminou.
 - **Pedido feito sem rede e recusado depois** (ex.: o checklist ganhou uma
